@@ -2,7 +2,7 @@
 
 A single-file Luau interface library for Roblox. Build a settings window with two columns, change its colors at runtime, and save preferences between sessions.
 
-![Polymorph UI in Roblox, showing the interface settings, accent picker and window controls](docs/home.png)
+![Polymorph UI in Roblox, showing the interface settings, accent picker and window controls](docs/published.png)
 
 [Library](Polymorph.luau) · [Interactive example](Example.luau) · [Component guide](docs/controls.md) · [Profiles and keys](docs/profiles.md)
 
@@ -77,6 +77,8 @@ Each column stacks its controls independently. Use `Column = 2` on an element or
 | Ctrl + K | Search tabs and controls |
 | Escape | Close a dismissible overlay |
 | Drag the title | Move the window |
+
+[See the settings layout without Quick Save](docs/home.png)
 
 ## Inside the gallery
 
