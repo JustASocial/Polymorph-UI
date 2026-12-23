@@ -8,7 +8,7 @@ A single Luau file for Roblox settings panels. Put tabs on the side or across th
 
 ## Run the example
 
-In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.
+In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. In first-person games, **Appearance → Unlock cursor while open** frees the pointer until the window is minimized. Hold the right mouse button for camera control. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.
 
 ```lua
 local window = assert(loadstring(game:HttpGet(
@@ -150,3 +150,8 @@ For your own artwork, pass an asset ID or an `rbxassetid://` string as the value
 ## Host support
 
 `UI:Capabilities()` reports optional features. Profiles use `writefile`, `readfile`, `isfile`, `isfolder` and `makefolder`. Copy uses `setclipboard`, `toclipboard` or `clipboard.set`. The raw example uses `game:HttpGet` and `loadstring`. An optional `request` callback handles online translation and GitHub star counts. Screen sampling depends on CaptureService and EditableImage. No clipboard read or game traffic interception is required.
+
+
+## Regression checks
+
+Run `python tests/check.py` with the Luau CLI on PATH. The checks exercise the bundled mouse controller with input events, slider rounding, header layout, seasonal masks, calendar rules and palette names. Visual rendering and game-specific camera behavior require a Roblox client.

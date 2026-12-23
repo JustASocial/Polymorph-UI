@@ -1441,7 +1441,7 @@ modules["Components.CodeBlock"] = function()
         local function escape(s)
             return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
         end
-        local function highlight(line)
+        local function highlight(line: string)
             local i = 1
             local out = {}
             while i <= #line do
@@ -1685,10 +1685,12 @@ modules["Components.Colorpicker"] = function()
                 alpha = x
                 update()
             end)
-            local colorset = o.Swatches or { "CEC0ED", "534379", "80CBC4", "67BCCB", "F2B8B5", "FFD580" }
+            local colorset = o.Swatches or { "Primary", "Tonal", "Mint", "Text", "Coral", "Amber" }
             local rims = {}
             for i, col in colorset do
-                local color = if type(col) == "string" then Color3.fromHex(col) else col
+                local color = if typeof(col) == "Color3" or typeof(a.theme()[col]) == "Color3"
+                    then col
+                    else Color3.fromHex(col)
                 local button = a.box(
                     parent,
                     color,
@@ -1700,7 +1702,7 @@ modules["Components.Colorpicker"] = function()
                 button.AnchorPoint = UI.center
                 rims[i] = { a.stroke(button, "Text", 2), color }
                 a.tap(button, function()
-                    c:Change(color)
+                    c:Change(a.get(color))
                 end)
             end
             a.maid:Connect(hex.FocusLost, function()
@@ -1720,9 +1722,9 @@ modules["Components.Colorpicker"] = function()
                 hbar.Position = UDim2.fromScale(hue, 0.5)
                 abar.Position = UDim2.fromScale(alpha, 0.5)
                 percent.Text = math.round(alpha * 100) .. "%"
-                hex.Text = "#" .. color:ToHex():upper()
+                if not hex:IsFocused() then hex.Text = "#" .. color:ToHex():upper() end
                 for _, r in rims do
-                    r[1].Enabled = r[2]:ToHex() == color:ToHex()
+                    r[1].Enabled = a.get(r[2]):ToHex() == color:ToHex()
                 end
             end
         end
@@ -1937,13 +1939,14 @@ modules["Components.Console"] = function()
         local colors = { Info = "Text", Success = "Mint", Warn = "Amber", Error = "Coral" }
         local update = Virtual.new(m, view, 23, function(s)
             local a = UI.new(s.maid, o)
+            s.palette = a
             s.time = a.text(s.frame, "", d(0, 62, 1, 0), nil, "Muted", 12)
             s.message = a.text(s.frame, "", d(1, -66, 1, 0), px(66, 0), "Text", 13)
         end, function(s, i)
             local event = c.value[#c.value - i + 1]
             s.time.Text = event.Time or ""
             s.message.Text = event.Message
-            s.message.TextColor3 = u.get(colors[event.Level] or "Text")
+            s.palette.bind(s.message, "TextColor3", colors[event.Level] or "Text")
         end)
         function c:Clear()
             self:Set({})
@@ -2072,6 +2075,7 @@ modules["Components.DataTable"] = function()
             local b = a.box(s.frame, "Card", 7, nil, nil, "TextButton")
             s.btn = b
             s.cells = {}
+            s.palette = a
             if tree then
                 s.text = a.text(b, "", nil, nil, "Text", 14)
                 s.icon = a.icon(b, "folder", nil, 15, "Primary")
@@ -2103,9 +2107,9 @@ modules["Components.DataTable"] = function()
             end, 0.985)
         end
         local function bind(s, i)
-            local th = u.theme()
+            local a = s.palette
             local row = if tree then flat[i].node else c.value[i]
-            s.btn.BackgroundColor3 = if row == selected then th.Tonal else th.Card
+            a.bind(s.btn, "BackgroundColor3", if row == selected then "Tonal" else "Card")
             if tree then
                 local x = flat[i].depth * 17 + 4
                 s.arrow.Visible = row.Children ~= nil
@@ -2125,16 +2129,18 @@ modules["Components.DataTable"] = function()
                     if key == "Ping" then
                         local ms = tonumber(value) or tonumber(tostring(value):match("%d+"))
                         local color = if not ms
-                            then th.Sub
-                            elseif ms < 40 then th.Mint
-                            elseif ms < 100 then th.Amber
-                            else th.Coral
-                        t.Parent.BackgroundColor3 = th.Card:Lerp(color, 0.15)
-                        t.TextColor3 = color
+                            then "Sub"
+                            elseif ms < 40 then "Mint"
+                            elseif ms < 100 then "Amber"
+                            else "Coral"
+                        a.bind(t.Parent, "BackgroundColor3", function(p)
+                            return p.Card:Lerp(p[color], 0.15)
+                        end)
+                        a.bind(t, "TextColor3", color)
                         t.Text = if ms then ms .. " ms" else tostring(value)
                     else
                         t.Text = tostring(value)
-                        t.TextColor3 = th.Text
+                        a.bind(t, "TextColor3", "Text")
                     end
                 end
             end
@@ -2387,15 +2393,25 @@ modules["Components.Dialog"] = function()
                 local color = add("Colorpicker", { Title = "Primary", Value = t.get("Primary") }, 58, 186)
                 local reduce = add("Toggle", { Title = "Reduced motion", Value = C.Motion.reduced }, 258, 51)
                 t.button(body, "Reset", "Card", "Text", 999, px(100, 38), d(0, 16, 1, -56), function()
-                    color:Set(Color3.fromHex("CEC0ED"))
+                    color:Set(C.Theme.get("MD3Dark").Primary)
                     reduce:Set(game:GetService("GuiService").ReducedMotionEnabled)
                 end)
                 t.button(body, "Apply", "Primary", "Ink", 999, px(128, 38), d(1, -144, 1, -56), function()
                     local th = table.clone(C.Theme.current)
                     th.Primary = color:Get()
-                    C.Theme.register(o.ThemeName or "Custom", th)
-                    C.Theme.set(o.ThemeName or "Custom")
-                    C.Motion.configure(reduce:Get())
+                    th.Name = o.ThemeName or "Custom"
+                    th.Ink = C.Theme.ink(th.Primary)
+                    if o.Window and o.Window.ApplyAppearance then
+                        o.Window:ApplyAppearance(th, reduce:Get())
+                    else
+                        if o.Window then
+                            o.Window:SetTheme(th)
+                        else
+                            C.Theme.register(th.Name, th)
+                            C.Theme.set(th.Name)
+                        end
+                        C.Motion.configure(reduce:Get())
+                    end
                     pop:Close()
                     c:Emit(th)
                 end)
@@ -2684,6 +2700,7 @@ modules["Components.Dropdown"] = function()
                 local function make(s)
                     local a = UI.new(s.maid, o)
                     local b = a.box(s.frame, "Card", "Pill", nil, nil, "TextButton")
+                    s.palette = a
                     s.b = b
                     local function highlight()
                         if not s.index then return end
@@ -2707,8 +2724,7 @@ modules["Components.Dropdown"] = function()
                 local function bind(s, i)
                     local e = filter[i]
                     local isOn = selected(e.Value)
-                    local theme = t.theme()
-                    s.b.BackgroundColor3 = if isOn then theme.Tonal else theme.Card
+                    s.palette.bind(s.b, "BackgroundColor3", if isOn then "Tonal" else "Card")
                     s.b.BackgroundTransparency = if isOn and (not o.Compact or i == 1) then 0 else 0.80
                     s.b.Interactable = not e.Locked
                     s.title.Text = e.Title
@@ -2748,8 +2764,8 @@ modules["Components.Dropdown"] = function()
                     s.badge.Position = d(1, -right - 72, 0.5, -11)
                     s.title.Position = px(x, 0)
                     s.title.Size = d(1, -x - right - (if badge then 78 else 0), 1, 0)
-                    s.badge.BackgroundColor3 = if e.Primary then theme.Mint else theme.Line
-                    s.caption.TextColor3 = if e.Primary then theme.Surface else theme.Text
+                    s.palette.bind(s.badge, "BackgroundColor3", if e.Primary then "Mint" else "Line")
+                    s.palette.bind(s.caption, "TextColor3", if e.Primary then "Surface" else "Text")
                 end
                 local setRows = Virtual.new(pop.maid, view, rowHeight, make, bind)
                 refresh = function(reset)
@@ -3586,7 +3602,9 @@ modules["Components.Input"] = function()
         if multiline then
             box.TextWrapped = true
             box.TextYAlignment = Enum.TextYAlignment.Top
-            box.Font = Enum.Font.Code
+            u.bind(box, "Font", function()
+                return Enum.Font.Code
+            end)
         end
         if password then mask = u.text(field, "", box.Size, box.Position, "Text", 16) end
         local strength
@@ -4844,12 +4862,12 @@ modules["Components.Primitive"] = function()
         end
     end
     local samples = {
-        Gradient = { "Gradient Text", 33, { "#7135EF", "#C944D3", "#E3417C", "#B056EE" } },
-        Highlight = { "Highlight Text", 32, { "#347DFF", "#AC42F2" }, "Replay" },
+        Gradient = { "Gradient Text", 33, { "Primary", "Mint", "Coral", "Primary" } },
+        Highlight = { "Highlight Text", 32, { "Tonal", "High" }, "Replay" },
         Morphing = { { "Animate your text", "With motion", "Word by word" }, 20 },
         Rolling = { "Rolling Text", 39, nil, "Replay" },
         Rotating = { { "Text", "Demo", "Rotating" }, 43 },
-        Shimmering = { "Shimmering Text", 25, { "#636363", "#777777", "#FFFFFF", "#777777", "#636363" } },
+        Shimmering = { "Shimmering Text", 25, { "Muted", "Sub", "Text", "Sub", "Muted" } },
         Sliding = { "Sliding Text", 33, nil, "Get started" },
         Splitting = { "Splitting Text", 31, nil, "Replay" },
         Swapping = { { "Build", "Design", "Create" }, 42 },
@@ -4871,7 +4889,7 @@ modules["Components.Primitive"] = function()
             Colors = o.Colors or spec[3],
             TextSize = o.TextSize or spec[2],
             Font = o.Font or Enum.Font.BuilderSansExtraBold,
-            Color = o.Color or Color3.fromRGB(250, 250, 250),
+            Color = o.Color or "Text",
             ReplayOnClick = true,
             Interval = o.Interval or 1.65,
             Duration = o.Duration,
@@ -4972,7 +4990,7 @@ modules["Components.Primitive"] = function()
             return node
         end
         function ctx.label(text, x, y, width, size, bg)
-            local textNode = u.label(stage, text, "White", size or 14, true)
+            local textNode = u.label(stage, text, "Text", size or 14, true)
             textNode.Size = px(width or 230, 28)
             if bg then
                 textNode.BackgroundColor3 = bg
@@ -4997,6 +5015,7 @@ modules["Components.Primitive"] = function()
         end
         function ctx.mount(kind, cfg, width, height, x, y)
             cfg.Size = px(width, height)
+            cfg.Window = o.Window
             local item = m:Give(Catalog[kind]().new(stage, cfg))
             ctx.place(item.Root, x, y)
             return item
@@ -5026,8 +5045,8 @@ modules["Components.Primitive"] = function()
             opts.Size = UI.full
             opts.Title = nil
             opts.Kind = "Background"
-            opts.Base = o.Base or Color3.fromRGB(11, 11, 11)
-            opts.Colors = o.Colors or { "#B89EFA", "#8DCFC9", "#9173BA", "#F5E8FF" }
+            opts.Base = o.Base or "Surface"
+            opts.Colors = o.Colors or { "Primary", "Mint", "Tonal", "Text" }
             local bg = m:Give(Catalog.Background().new(box, opts))
             c.Content = bg
             c.play = function()
@@ -5616,9 +5635,9 @@ modules["Components.Slider"] = function()
         local step = o.Step or o.StepSize or spec.Step or (if kind == "Stepped" then (high - low) / 10 else 1)
         assert(step > 0)
         if spec ~= o then c.value = spec.Default or low end
+        local numbers = getModule("Core.SliderMath")
         local function number(n)
-            local x = low + math.round(((tonumber(n) or low) - low) / step) * step
-            return math.clamp(math.round(x * 1e6) / 1e6, low, high)
+            return numbers.snap(n, low, high, step)
         end
         local function normalize(v)
             if range then
@@ -5671,7 +5690,7 @@ modules["Components.Slider"] = function()
             for i = 0, math.min(80, math.floor((high - low) / step)) do
                 u.box(track, "Sub", 1, px(2, 10), d(i * step / (high - low), -1, 0.5, -5))
             end
-        elseif kind == "Bipolar" then
+        elseif kind == "Bipolar" and low <= 0 and high >= 0 then
             u.box(hit, "Text", 1, px(2, 20), d((0 - low) / (high - low), -1, 0.5, -10))
         elseif inset then
             u.icon(hit, o.Icon or "eye", px(7, 10), 16, "Ink")
@@ -5700,7 +5719,7 @@ modules["Components.Slider"] = function()
         local last = if range then handle() else nil
         local a, b = 0, 0
         local function paint()
-            local base = if range then b elseif kind == "Bipolar" then -low / (high - low) else 0
+            local base = if range then b elseif kind == "Bipolar" then math.clamp(-low / (high - low), 0, 1) else 0
             fill.Position = d(math.min(a, base), 0, 0.5, 0)
             fill.Size = d(math.abs(a - base), 0, 0, fill.Size.Y.Offset)
             first.Position = d(a, 0, 0.5, 0)
@@ -5725,6 +5744,7 @@ modules["Components.Slider"] = function()
             if not o.Compact then value.Visible = false end
         end
         local which = 1
+        local choosing = false
         local dragging = false
         local tip
         local function write(x)
@@ -5739,6 +5759,7 @@ modules["Components.Slider"] = function()
         UI.pointer(m, hit, function(x, _, start)
             if start then
                 dragging = true
+                choosing = range and c.value[1] == c.value[2]
                 which = if range and math.abs(x - b) < math.abs(x - a) then 2 else 1
                 if kind == "Stepped" then
                     c:Show(
@@ -5750,7 +5771,11 @@ modules["Components.Slider"] = function()
                     )
                 end
             end
-            write(low + (high - low) * x)
+            local raw = low + (high - low) * x
+            if choosing then
+                which, choosing = numbers.separate(c.value[1], number(raw), which)
+            end
+            write(raw)
         end, function()
             dragging = false
             c:Close()
@@ -5759,10 +5784,9 @@ modules["Components.Slider"] = function()
         m:Connect(hit.InputBegan, function(i)
             local key = i.KeyCode
             if key == Enum.KeyCode.Left or key == Enum.KeyCode.Right then
-                write(
-                    (if range then c.value[which] else c.value)
-                        + (if key == Enum.KeyCode.Left then -step else step)
-                )
+                local leftward = key == Enum.KeyCode.Left
+                if range and c.value[1] == c.value[2] then which = if leftward then 1 else 2 end
+                write((if range then c.value[which] else c.value) + (if leftward then -step else step))
             elseif key == Enum.KeyCode.ButtonA then
                 which = 3 - which
             end
@@ -5771,7 +5795,7 @@ modules["Components.Slider"] = function()
             local suffix = o.Suffix or ""
             local x = if range then v[1] else v
             value.Text = tostring(x) .. suffix .. (if range then " – " .. v[2] .. suffix else "")
-            if box then box.Text = tostring(x) .. (if inset then "" else suffix) end
+            if box and not box:IsFocused() then box.Text = tostring(x) .. (if inset then "" else suffix) end
             if tip then tip.Text = value.Text end
             if range then sb((v[2] - low) / (high - low), snap or dragging) end
             sa((x - low) / (high - low), snap or dragging)
@@ -7216,6 +7240,9 @@ modules["Core.Bindings"] = function()
             end)
             scope:Connect(Input.TextBoxFocused, function()
                 stop()
+                for item in pressed do
+                    release(item)
+                end
             end)
         end
         local item = {
@@ -7448,7 +7475,7 @@ modules["Core.Builder"] = function()
             opts.Max = opts.Range[2]
             opts.Step = opts.Increment
         end
-        if kind == "Primitive" then opts.Window = w end
+        if kind == "Primitive" or kind == "SlideOverDrawer" then opts.Window = w end
         opts.Style = Style.merge(w.options.Styles and w.options.Styles[kind], opts.Style)
         local h = setmetatable(
             { Kind = kind, Options = opts, tab = tab, m = w.m:Give(Maid.new()), parent = builder.parent, Title = opts.Title
@@ -7843,21 +7870,24 @@ modules["Core.ConfigManager"] = function()
             self.pending[flag] = nil
         end
         self.window.m:Connect(handle.Changed, function()
-            if self.loading then return end
-            self.dirty = true
-            self.generation += 1
-            self.Changed:Fire("change", flag)
-            if self.options.AutoSave and self.active then
-                self.window.m:Give(
-                    task.delay(math.max(2, self.options.Debounce or 5), function()
-                        if not self.active or not self.dirty or self.loading then return end
-                        local ok, msg = self:Save(self.active)
-                        if not ok then self.Changed:Fire("error", msg) end
-                    end),
-                    "autosave"
-                )
-            end
+            self:MarkDirty(flag)
         end)
+    end
+    function Config:MarkDirty(flag)
+        if self.loading then return end
+        self.dirty = true
+        self.generation += 1
+        self.Changed:Fire("change", flag)
+        if self.options.AutoSave and self.active then
+            self.window.m:Give(
+                task.delay(math.max(2, self.options.Debounce or 5), function()
+                    if not self.active or not self.dirty or self.loading then return end
+                    local ok, msg = self:Save(self.active)
+                    if not ok then self.Changed:Fire("error", msg) end
+                end),
+                "autosave"
+            )
+        end
     end
     function Config:Snapshot()
         local values = {}
@@ -7874,6 +7904,8 @@ modules["Core.ConfigManager"] = function()
             theme = Theme.current,
             themeMode = self.window.ThemeName,
             autoHolidays = self.window.AutoHolidays,
+            mouseOverride = self.window.UnlockCursorWhenOpen,
+            holidayDecorations = self.window.options.HolidayDecorations ~= false,
             tempo = Motion.tempo,
             reduced = Motion.reduced,
             layout = self.window.layout,
@@ -7933,6 +7965,10 @@ modules["Core.ConfigManager"] = function()
             end
         end
         Bindings.replace(self.window, keys)
+        if type(doc.mouseOverride) == "boolean" then self.window:SetUnlockCursorWhenOpen(doc.mouseOverride) end
+        if type(doc.holidayDecorations) == "boolean" then
+            self.window:SetHolidayDecorations(doc.holidayDecorations)
+        end
         if doc.theme then
             local th = doc.theme
             assert(type(th.Name) == "string" and #th.Name <= 80)
@@ -7982,7 +8018,8 @@ modules["Core.ConfigManager"] = function()
     function Config:Import(json)
         if type(json) ~= "string" or #json > Store.MaxBytes then return false, "Invalid profile size" end
         local before = self:Snapshot()
-        local oldTheme = Theme.current
+        local oldTheme = Theme.get(Theme.current.Name)
+        local oldPending = self.pending
         self.loading = true
         local ok, err = pcall(function()
             apply(self, decode(Http:JSONDecode(json), 0))
@@ -7991,6 +8028,7 @@ modules["Core.ConfigManager"] = function()
             pcall(apply, self, before)
             Theme.register(oldTheme.Name, oldTheme)
             Theme.set(oldTheme.Name)
+            self.pending = oldPending
         end
         self.loading = false
         if not ok then return false, tostring(err) end
@@ -8017,9 +8055,8 @@ modules["Core.ConfigManager"] = function()
             if not h.dead then h:Reset() end
         end
         self.loading = false
-        self.generation += 1
-        self.dirty = true
         self.Changed:Fire("reset")
+        self:MarkDirty("reset")
     end
     function Config:_call(action, name, arg)
         if name and not Store.valid(name) then return false, "Invalid profile name" end
@@ -8231,6 +8268,14 @@ modules["Core.Cursor"] = function()
     local px, unit = UI.px, UDim2.fromScale
     local owner
     local mouse = Enum.UserInputType
+    local requestUnlock = getModule("Core.MouseOverride")(
+        Input,
+        Enum.MouseBehavior.Default,
+        mouse.MouseButton2,
+        function()
+            return owner
+        end
+    )
 
     local function number(value, default, low, high)
         local n = tonumber(value)
@@ -8354,7 +8399,7 @@ modules["Core.Cursor"] = function()
         local function release()
             if owner ~= root then return end
             owner = nil
-            Input.MouseIconEnabled = saved
+            Input.MouseIconEnabled = root:GetAttribute("NativeVisible")
             if not scope.dead then
                 root.Visible = false
                 press(1, true)
@@ -8446,6 +8491,54 @@ modules["Core.Cursor"] = function()
     function Cursor.install(w)
         local options, refresh
         local suspended = false
+        local focused = true
+        local pointer = isPointer(Input:GetLastInputType())
+        local function sync()
+            requestUnlock(
+                w,
+                not w.dead
+                    and w.UnlockCursorWhenOpen
+                    and focused
+                    and pointer
+                    and Input.MouseEnabled
+                    and not Gui.MenuIsOpen
+                    and w.screen.Parent ~= nil
+                    and (w.screen.Enabled or w.screen:GetAttribute("Sampling") == true)
+                    and (w.gated == true or (w.opened == true and w.Root.Visible))
+            )
+        end
+        w.syncMouse = sync
+        function w:SetUnlockCursorWhenOpen(value)
+            self.UnlockCursorWhenOpen = value == true
+            sync()
+        end
+        w.m:Connect(Input.WindowFocusReleased, function()
+            focused = false
+            sync()
+        end)
+        w.m:Connect(Input.WindowFocused, function()
+            focused = true
+            sync()
+        end)
+        w.m:Connect(Input.LastInputTypeChanged, function(kind)
+            if kind ~= mouse.Keyboard then
+                pointer = isPointer(kind)
+                sync()
+            end
+        end)
+        w.m:Connect(Gui:GetPropertyChangedSignal("MenuIsOpen"), sync)
+        w.m:Connect(Input:GetPropertyChangedSignal("MouseEnabled"), sync)
+        w.m:Connect(w.Root:GetPropertyChangedSignal("Visible"), sync)
+        w.m:Connect(w.screen:GetPropertyChangedSignal("Enabled"), sync)
+        w.m:Connect(w.screen:GetAttributeChangedSignal("Sampling"), sync)
+        w.m:Connect(w.screen.AncestryChanged, sync)
+        w.m:Give(function()
+            requestUnlock(w, false)
+        end)
+        local initial = w.options.UnlockCursorWhenOpen
+        if initial == nil then initial = w.options.MouseOverride end
+        if initial == nil then initial = w.options.mouseOverride end
+        w:SetUnlockCursorWhenOpen(initial ~= false)
         function w:SetCursor(value)
             if self.dead then return end
             self.m:Remove("cursor")
@@ -8733,7 +8826,7 @@ modules["Core.Effects"] = function()
             end)
         end
         if kind == "Liquid" then
-            local fill = u.box(layer, opts.Fill or "White", 999, UDim2.fromScale(1.7, 2.1))
+            local fill = u.box(layer, opts.Fill or "Primary", 999, UDim2.fromScale(1.7, 2.1))
             fill.AnchorPoint = Vector2.new(0.5, 0)
             fill.BackgroundTransparency = 1 - (opts.Opacity or 0.24)
             local move = Motion.value(m, 0, "entrance", function(x)
@@ -8892,6 +8985,9 @@ modules["Core.Eyedropper"] = function()
     local px, d = UI.px, UI.d
     local active = nil
     local Picker = {}
+    function Picker.cancel(screen)
+        if active and active.screen == screen then active:Destroy() end
+    end
     function Picker.sample(image, x, y)
         local size = image.Size
         local ix = math.clamp(math.floor(x * size.X), 0, size.X - 1)
@@ -8907,6 +9003,7 @@ modules["Core.Eyedropper"] = function()
         if not screen or not screen.Parent then return end
         local scope = owner:Give(Maid.new(), "picker")
         active = scope
+        scope.screen = screen
         local overlay = Instance.new("ScreenGui")
         overlay.Name = "PixelSampler"
         overlay.ScreenInsets = Enum.ScreenInsets.None
@@ -8915,11 +9012,15 @@ modules["Core.Eyedropper"] = function()
         overlay.ResetOnSpawn = false
         overlay.Parent = screen.Parent
         local enabled = screen.Enabled
+        screen:SetAttribute("Sampling", true)
         screen.Enabled = false
         scope:Give(function()
             if active == scope then active = nil end
             overlay:Destroy()
-            if screen.Parent then screen.Enabled = enabled end
+            if screen.Parent then
+                screen.Enabled = enabled
+                screen:SetAttribute("Sampling", nil)
+            end
         end)
         local function stop(reason)
             if scope.dead then return end
@@ -9040,6 +9141,40 @@ modules["Core.Eyedropper"] = function()
     end
     return Picker
 end
+modules["Core.HolidayDate"] = function()
+    local calendar = {
+        ["12-31"] = "NewYear",
+        ["01-01"] = "NewYear",
+        ["02-14"] = "Valentine",
+        ["03-17"] = "StPatrick",
+        ["04-22"] = "EarthDay",
+        ["06-21"] = "SummerSolstice",
+        ["10-31"] = "Halloween",
+        ["12-24"] = "Christmas",
+        ["12-25"] = "Christmas",
+    }
+
+    -- Gregorian Easter, Meeus/Jones/Butcher computus.
+    local function easter(year)
+        local a, b, c = year % 19, year // 100, year % 100
+        local f = (b + 8) // 25
+        local h = (19 * a + b - b // 4 - (b - f + 1) // 3 + 15) % 30
+        local l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+        local n = h + l - 7 * ((a + 11 * h + 22 * l) // 451) + 114
+        return n // 31, n % 31 + 1
+    end
+
+    return function(date, overrides)
+        date = date or os.date("*t")
+        local key = string.format("%02d-%02d", date.month, date.day)
+        if overrides and overrides[key] ~= nil then return overrides[key] or nil end
+        if date.year and (date.month == 3 or date.month == 4) then
+            local month, day = easter(date.year)
+            if date.month == month and date.day == day then return "Easter" end
+        end
+        return calendar[key]
+    end
+end
 modules["Core.Holidays"] = function()
     --!optimize 2
     local UI = getModule("Core.UI")
@@ -9047,7 +9182,7 @@ modules["Core.Holidays"] = function()
     local Maid = getModule("Core.Maid")
     local Theme = getModule("Core.ThemeRegistry")
     local Holidays = {}
-    local dim, px, hex = UI.d, UI.px, Color3.fromHex
+    local hex = Color3.fromHex
 
     Holidays.names = table.freeze({
         "NewYear",
@@ -9080,60 +9215,15 @@ modules["Core.Holidays"] = function()
             Surface = hex("191919"):Lerp(hex(palette[4]), 0.62),
             Card = hex("1F1F1F"):Lerp(hex(palette[4]), 0.52),
             High = hex("323232"):Lerp(hex(palette[2]), 0.4),
+            Text = hex("FAFAFA"):Lerp(hex(palette[1]), 0.11),
+            Sub = hex("A8A8A8"):Lerp(hex(palette[1]), 0.29),
+            Muted = hex("898989"):Lerp(hex(palette[3]), 0.21),
             Rail = hex(palette[4]),
             Line = hex(palette[2]):Lerp(hex(palette[1]), 0.17),
         })
     end
 
-    local calendar = {
-        ["12-31"] = "NewYear",
-        ["01-01"] = "NewYear",
-        ["02-14"] = "Valentine",
-        ["03-17"] = "StPatrick",
-        ["04-22"] = "EarthDay",
-        ["06-21"] = "SummerSolstice",
-        ["10-31"] = "Halloween",
-        ["12-24"] = "Christmas",
-        ["12-25"] = "Christmas",
-    }
-
-    -- Gregorian Easter, Meeus/Jones/Butcher computus.
-    local function easter(year)
-        local a, b, c = year % 19, year // 100, year % 100
-        local f = (b + 8) // 25
-        local h = (19 * a + b - b // 4 - (b - f + 1) // 3 + 15) % 30
-        local l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
-        local n = h + l - 7 * ((a + 11 * h + 22 * l) // 451) + 114
-        return n // 31, n % 31 + 1
-    end
-
-    function Holidays.resolve(date, overrides)
-        date = date or os.date("*t")
-        local key = string.format("%02d-%02d", date.month, date.day)
-        if overrides and overrides[key] ~= nil then return overrides[key] or nil end
-        if date.year and (date.month == 3 or date.month == 4) then
-            local month, day = easter(date.year)
-            if date.month == month and date.day == day then return "Easter" end
-        end
-        return calendar[key]
-    end
-
-    -- Keep all ornament geometry on the inner rim, away from text and input targets.
-    local function part(parent, color, x, y, width, height, angle, round)
-        local p = UI.create("Frame", parent, {
-            AnchorPoint = UI.center,
-            Size = px(width, height),
-            Position = px(x, y),
-            Rotation = angle or 0,
-            BorderSizePixel = 0,
-            BackgroundColor3 = color,
-            BackgroundTransparency = 0.17,
-            Active = false,
-            Interactable = false,
-        })
-        if round then UI.create("UICorner", p, { CornerRadius = UDim.new(0.5, 0) }) end
-        return p
-    end
+    Holidays.resolve = getModule("Core.HolidayDate")
     local function decorate(w, name)
         w.m:Remove("holiday")
         local palette = palettes[name]
@@ -9148,132 +9238,15 @@ modules["Core.Holidays"] = function()
             Interactable = false,
         }))
         local first, second = hex(palette[1]), hex(palette[3])
-        local animate = getModule("Core.Ornaments")(scope, layer, name, first, second, w.mobile)
-        if animate then
-            local t, delta = 0, 0
-            animate(0)
-            Motion.loop(scope, layer, function(dt)
-                delta += dt
-                if delta >= 1 / 30 then
-                    t += delta
-                    delta = 0
-                    animate(t)
-                end
-            end)
-            return
-        end
-        local particles = {}
-        local count = if name == "Christmas" then 17 elseif name == "SummerSolstice" then 5 else 10
-        for i = 1, count do
-            local color = if i % 3 == 0 then second else first
-            local p = UI.create("Frame", layer, {
-                Size = px(0, 0),
-                BackgroundTransparency = 1,
-                Active = false,
-                Interactable = false,
-            })
-            local phase = i * 2.39996
-            local home = 0.06 + 0.88 * (i - 0.5) / count
-            local side = i % 2
-            local sign = if side == 1 then -1 else 1
-            local function drift(t, speed)
-                local y = (i * 0.382 + t * speed) % 1
-                if speed < 0 then y = 1 - (1 - y) ^ 1.2 end
-                p.Position = dim(side, sign * (6 + 1.5 * math.sin(phase + t)), 0.08 + 0.84 * y, 0)
-            end
-            local function crown(x, y)
-                p.Position = dim(x, 0, 0, y)
-            end
-            if name == "NewYear" then
-                if i % 3 == 0 then
-                    part(p, color, 0, 0, 3, 3, 0, true)
-                else
-                    for a = 0, 120, 60 do
-                        part(p, color, 0, 0, 8, 1, a)
-                    end
-                end
-                particles[i] = function(t)
-                    drift(t, 0.047 + 0.009 * (i % 4))
-                    p.Rotation = (phase * 35 + t * 23) % 360
-                end
-            elseif name == "Valentine" then
-                part(p, color, 0, 0.7, 5, 5, 45)
-                for x = -1, 1, 2 do
-                    part(p, color, x * 1.8, -1, 5, 5, 0, true)
-                end
-                particles[i] = function(t)
-                    drift(t, -0.045)
-                    p.Rotation = 14 * math.sin(t * 1.7 + phase)
-                end
-            elseif name == "StPatrick" then
-                part(p, second, 1, 3, 1, 5, -25)
-                for k = 0, 2 do
-                    local a = k * math.pi * 2 / 3
-                    part(p, color, math.sin(a) * 2.5, -math.cos(a) * 2.5, 5, 5, 0, true)
-                end
-                particles[i] = function(t)
-                    crown(home, 7)
-                    p.Rotation = 20 * math.sin(t * 1.9 + phase)
-                end
-            elseif name == "Easter" then
-                part(p, color, 0, 0, 7, 9, 0, true)
-                part(p, if i % 3 == 0 then first else second, 0, 0, 7, 2)
-                particles[i] = function(t)
-                    local hop = math.max(0, math.sin(t * 2.4 - i * 0.64))
-                    p.Position = dim(home, 0, 1, -6 - 4 * hop)
-                    p.Rotation = 12 * math.sin(i + t * 2.4)
-                end
-            elseif name == "EarthDay" then
-                part(p, color, 0, 0, 9, 5, 0, true)
-                part(p, hex(palette[2]), -1, 0, 6, 1)
-                particles[i] = function(t)
-                    drift(t, 0.032)
-                    p.Rotation = sign * (40 + 46 * math.sin(t * 1.5 + phase))
-                end
-            elseif name == "SummerSolstice" then
-                part(p, color, 0, 0, 6, 6, 0, true)
-                for k = 0, 7 do
-                    local a = k * math.pi / 4
-                    part(p, color, math.cos(a) * 5, math.sin(a) * 5, 2, 1, k * 45)
-                end
-                particles[i] = function(t)
-                    crown(home + 0.035 * math.sin(t * 0.6 + i), 7 + 0.9 * math.sin(t + phase))
-                    p.Rotation = (phase * 40 + t * 14) % 360
-                end
-            elseif name == "Halloween" then
-                part(p, color, 0, 0, 4, 6, 0, true)
-                local left = part(p, color, -4, -1, 6, 3, -15)
-                local right = part(p, color, 4, -1, 6, 3, 15)
-                particles[i] = function(t)
-                    local flap = math.sin(t * 7 + phase)
-                    crown(home + 0.025 * math.sin(t * 0.72 + phase), 7 + 2 * math.cos(t * 2 + phase))
-                    left.Rotation = 27 * flap
-                    right.Rotation = -27 * flap
-                end
-            else
-                local drop = 2 + 2 * (i % 3)
-                part(p, hex("898477"), 0, drop * 0.5, 1, drop)
-                local light = part(p, if i % 2 == 0 then second else first, 0, drop + 3, 5, 6, 0, true)
-                crown(home, 0)
-                particles[i] = function(t)
-                    light.BackgroundTransparency = 0.24 + 0.2 * math.sin(t * 2 - i * 0.6)
-                    p.Rotation = 8 * math.sin(t * 0.85 + phase)
-                end
-            end
-        end
+        local animate = getModule("Core.Ornaments")(scope, layer, name, first, second, w, Theme.current.Rail)
         local elapsed, budget = 0, 0
-        local function draw()
-            for _, step in particles do
-                step(elapsed)
-            end
-        end
-        draw()
+        animate(0)
         Motion.loop(scope, layer, function(dt)
-            elapsed += dt
-            budget += dt * Motion.tempo
-            if budget >= 1 / 30 then
-                budget %= 1 / 30
-                draw()
+            budget += dt
+            if budget >= 1 / (if w.mobile then 18 else 30) then
+                elapsed += budget
+                budget = 0
+                animate(elapsed)
             end
         end)
     end
@@ -9985,6 +9958,63 @@ modules["Core.Motion"] = function()
     end
     return Motion
 end
+modules["Core.MouseOverride"] = function()
+    -- Share one set of listeners across open windows. Camera drag takes precedence.
+    return function(input, default, secondary, custom)
+        local users = {}
+        local savedMode, savedIcon
+        local links = {}
+        local applying = false
+        local function step()
+            if applying or not next(users) or input:IsMouseButtonPressed(secondary) then return end
+            applying = true
+            local mode = input.MouseBehavior
+            if mode ~= default then
+                savedMode = mode
+                input.MouseBehavior = default
+            end
+            if custom() then
+                if input.MouseIconEnabled then input.MouseIconEnabled = false end
+            elseif not input.MouseIconEnabled then
+                savedIcon = false
+                input.MouseIconEnabled = true
+            end
+            applying = false
+        end
+        return function(window, enabled)
+            if enabled then
+                if users[window] then return end
+                local first = not next(users)
+                users[window] = true
+                if not first then return end
+                savedMode = input.MouseBehavior
+                local cursor = custom()
+                savedIcon = if cursor then cursor:GetAttribute("NativeVisible") else input.MouseIconEnabled
+                links[1] = input:GetPropertyChangedSignal("MouseBehavior"):Connect(step)
+                links[2] = input:GetPropertyChangedSignal("MouseIconEnabled"):Connect(step)
+                links[3] = input.InputEnded:Connect(function(i)
+                    if i.UserInputType == secondary then step() end
+                end)
+                step()
+            elseif users[window] then
+                users[window] = nil
+                if next(users) then return end
+                for _, link in links do
+                    link:Disconnect()
+                end
+                table.clear(links)
+                -- Respect an input mode the camera has already reclaimed.
+                local cursor = custom()
+                if cursor then
+                    cursor:SetAttribute("NativeVisible", savedIcon)
+                elseif input.MouseIconEnabled then
+                    input.MouseIconEnabled = savedIcon
+                end
+                if input.MouseBehavior == default then input.MouseBehavior = savedMode end
+            end
+        end
+    end
+end
 modules["Core.Navigation"] = function()
     --!optimize 2
     local UI = getModule("Core.UI")
@@ -10118,57 +10148,20 @@ end
 modules["Core.Ornaments"] = function()
     -- A small alpha mask per season, shared by every particle in the window.
     local UI = getModule("Core.UI")
+    local Registry = getModule("Core.IconRegistry")
+    local fallback = {
+        NewYear = "gravity:snowflake",
+        Valentine = "gravity:heart-fill",
+        StPatrick = "sfsymbols:suitClubFill",
+        Easter = "sfsymbols:hareFill",
+        EarthDay = "sfsymbols:leafFill",
+        SummerSolstice = "gravity:sun",
+        Halloween = "gravity:ghost",
+        Christmas = "gravity:bell-fill",
+    }
     local sin, cos, abs, pi = math.sin, math.cos, math.abs, math.pi
-    local function shape(name, x, y)
-        local r = x * x + y * y
-        if r > 1 then return 0 end
-        local angle = math.atan2(y, x)
-        if name == "NewYear" then
-            local a = (angle + pi / 6) % (pi / 3) - pi / 6
-            local u, v = math.sqrt(r) * cos(a), abs(math.sqrt(r) * sin(a))
-            if v < 0.049 or u < 0.8 and v < 0.25 and abs(u - v - 0.44) < 0.059 or abs(u - 0.34) + v < 0.13 then
-                return 1
-            end
-        elseif name == "Valentine" then
-            local a, b = x * 1.35, -y * 1.35 + 0.08
-            if (a * a + b * b - 1) ^ 3 - a * a * b ^ 3 < 0 then
-                return if (x + 0.37) ^ 2 + (y + 0.34) ^ 2 < 0.014 then 0.36 else 1
-            end
-        elseif name == "StPatrick" then
-            if abs(x - 0.19 * y) < 0.046 and y > 0 then return 0.84 end
-            for i = 0, 2 do
-                local a = i * 2 * pi / 3
-                local u, v = x * cos(a) + y * sin(a), x * sin(a) - y * cos(a)
-                if (abs(u) - 0.13) ^ 2 + (v - 0.57) ^ 2 < 0.078 or v > 0 and v < 0.56 and abs(u) < v * 0.69 then
-                    return 1
-                end
-            end
-        elseif name == "Easter" then
-            if (x / (0.69 + 0.14 * y)) ^ 2 + y * y < 0.94 then
-                return if abs(y - 0.1 * cos(11 * x)) < 0.09 or abs(abs(y) - 0.46) < 0.066 then 0.24 else 1
-            end
-        elseif name == "EarthDay" then
-            if abs(y) < 0.53 * (1 - x * x) then
-                return if abs(y - 0.07 * sin(3 * x)) < 0.041 or x < 0.49 and abs((x - abs(y)) % 0.42 - 0.2) < 0.036
-                    then 0.22
-                    else 1
-            end
-        elseif name == "SummerSolstice" then
-            if r < 0.25 or r > 0.39 and r < 0.92 and cos(angle * 10) > 0.48 then return 1 end
-        elseif name == "Halloween" then
-            local u = abs(x)
-            if u < 0.15 and y > -0.21 and y < 0.49 - u or u < 0.18 and y < 0 and y > -0.14 - 2 * u then
-                return 1
-            end
-            if y > -0.5 + 0.49 * (1 - u) ^ 2 and y < 0.31 - 0.53 * u - 0.2 * abs(sin(u * 10)) then return 1 end
-        else
-            if abs(x) < 0.21 and y < -0.48 and y > -0.91 then return 0.9 end
-            if x * x + (y - 0.14) ^ 2 < 0.49 then
-                return if abs(y - 0.16) < 0.09 or (x + 0.27) ^ 2 + (y + 0.19) ^ 2 < 0.018 then 0.22 else 1
-            end
-        end
-        return 0
-    end
+    local layout = getModule("Core.SceneLayout")
+    local shape = getModule("Core.SeasonShape")
     local function texture(scope, name)
         local n = 56
         local im = game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(n, n) })
@@ -10184,134 +10177,239 @@ modules["Core.Ornaments"] = function()
         im:WritePixelsBuffer(Vector2.zero, im.Size, pixels)
         return Content.fromObject(im)
     end
-    return function(scope, layer, name, first, second, mobile)
+    -- The illustration occupies only the empty stretch between the title and header actions.
+    return function(scope, layer, name, first, second, w, rail)
         local ok, mask = pcall(texture, scope, name)
-        if not ok or not mask then return end
+        local icon
+        if not ok or not mask then
+            mask = nil
+            icon = Registry.GetIcon(fallback[name])
+        end
         local px, d = UI.px, UI.d
-        local rng = Random.new(793)
-        local objects = {}
-        local count = if mobile then 12 else 18
-        local hanging = name == "Christmas"
-        local falling = name == "NewYear" or name == "EarthDay"
-        local night = name == "Halloween"
-        local function spark(parent, color, size)
-            local node = UI.create(
+        local stage = scope:Give(UI.create("Frame", w.header, {
+            Name = "SeasonalScene",
+            AnchorPoint = UI.center,
+            Size = px(240, 60),
+            BackgroundTransparency = 1,
+            Interactable = false,
+            Active = false,
+            ClipsDescendants = true,
+        }))
+        local zoom = UI.create("UIScale", stage, {})
+        local function fit()
+            if scope.dead then return end
+            local scale = UI.scale(w.header)
+            local width = w.header.AbsoluteSize.X / scale
+            local left = 0
+            for _, label in { w.pageTitle, w.crumb } do
+                -- TextBounds can be reported in physical or local pixels, depending on the scale.
+                left = math.max(left, label.Position.X.Offset + label.TextBounds.X / math.min(1, scale) + 14)
+            end
+            local actions = if w.tag.Visible
+                then 456
+                elseif w.quick then (if w.mobile then 222 else 302)
+                else (if w.mobile then 84 else 172)
+            local visible, factor, center = layout(width, left, actions)
+            stage.Visible = visible and not w.scrim.Visible
+            zoom.Scale = factor
+            stage.Position = px(center, 31)
+        end
+        for _, pair in
+            {
+                { w.header, "AbsoluteSize" },
+                { w.pageTitle, "TextBounds" },
+                { w.crumb, "TextBounds" },
+                { w.crumb, "Position" },
+                { w.tag, "Visible" },
+                { w.scrim, "Visible" },
+            }
+        do
+            scope:Connect(pair[1]:GetPropertyChangedSignal(pair[2]), fit)
+        end
+        fit()
+        local runners = {}
+        local function dot(x, y, r, color, alpha, parent)
+            local p = UI.create(
                 "Frame",
-                parent,
+                parent or stage,
                 {
                     AnchorPoint = UI.center,
-                    Size = px(size, size),
+                    Size = px(r, r),
+                    Position = px(x, y),
                     BackgroundColor3 = color,
+                    BackgroundTransparency = alpha or 0,
                     BorderSizePixel = 0,
-                    Rotation = 45,
                     Interactable = false,
                 }
             )
-            UI.create("UICorner", node, { CornerRadius = UDim.new(0.35, 0) })
-            return node
+            UI.create("UICorner", p, { CornerRadius = UDim.new(0.5, 0) })
+            return p
         end
-        for i = 1, count do
-            local side = i % 2
-            local sign = if side == 1 then -1 else 1
-            local phase = i * 2.39996
-            local home = (i - 0.5) / count
-            local size = rng:NextInteger(12, 21)
-            local tint = if i % 3 == 0 then second else first
-            local anchor =
-                UI.create("Frame", layer, { Size = px(0, 0), BackgroundTransparency = 1, Interactable = false })
-            local item = UI.create(
+        local function sprite(x, y, size, color)
+            return UI.create(
                 "ImageLabel",
-                anchor,
+                stage,
                 {
-                    AnchorPoint = UI.center,
+                    ImageContent = mask,
+                    Image = if icon then icon.Image else nil,
+                    ImageColor3 = color,
+                    Position = px(x, y),
                     Size = px(size, size),
                     BackgroundTransparency = 1,
-                    ImageContent = mask,
-                    ImageColor3 = tint,
+                    AnchorPoint = UI.center,
                     Interactable = false,
                 }
             )
-            UI.create(
-                "UIGradient",
-                item,
-                { Rotation = 68, Color = ColorSequence.new(
-                    Color3.new(1, 1, 1),
-                    tint:Lerp(Color3.new(1, 1, 1), 0.43)
-                ) }
-            )
-            local trail = spark(anchor, if i % 3 == 0 then first else second, if i % 2 == 0 then 3 else 2)
-            local length = 3 + 6 * math.abs(sin(home * pi * 4))
-            if hanging then
-                UI.create(
-                    "Frame",
-                    anchor,
-                    {
-                        Size = px(1, length),
-                        Position = px(0, 0),
-                        BorderSizePixel = 0,
-                        BackgroundColor3 = tint,
-                        BackgroundTransparency = 0.35,
-                    }
-                )
+        end
+        local function line(color, alpha, width, count, point)
+            local path = UI.create("Path2D", stage, { Color3 = color, Thickness = width, Transparency = alpha })
+            local points = {}
+            for i = 0, count do
+                local x, y = point(i / count)
+                points[i + 1] = Path2DControlPoint.new(px(x, y))
             end
-            objects[i] = function(t)
-                local pulse = sin(t * 1.45 + phase)
-                local alpha = 0.17 + 0.1 * pulse
-                local rot = 18 * sin(t * 1.45 + phase)
-                if hanging then
-                    anchor.Position = d(0.05 + 0.9 * home, 0, 0, -1)
-                    item.Position = px(0, length + 2)
-                    item.Size = px(13, 13)
-                    rot *= 0.45
-                    anchor.Rotation = rot
-                elseif i % 3 == 0 or name == "SummerSolstice" or night then
-                    local edge = if i % 2 == 0 then 0 else 1
-                    local x = (home + t * (if night then 0.038 else 0.009)) % 1
-                    anchor.Position = d(0.04 + x * 0.92, 0, edge, sign * (2 + 3 * pulse))
-                    if night then item.Size = px(size + 3, math.round(size * (0.82 + 0.25 * sin(8 * t + i)))) end
-                    if name == "SummerSolstice" or name == "NewYear" then rot = phase * 30 + t * 21 end
-                    alpha += 0.78 * (1 - math.min(1, x * 12, (1 - x) * 12))
-                else
-                    local y = (
-                        (math.floor(i / 3) + side * 0.5) / (count / 3)
-                        + (if falling then 1 else -1) * t * 0.037
-                        + 0.014 * sin(t + phase)
-                    ) % 1
-                    local drift = 3.3 * sin(t * 0.9 + phase) + 1.4 * cos(t * 2 + phase)
-                    anchor.Position = d(side, sign * (2 + drift), 0.045 + 0.91 * y, 0)
-                    if falling then rot = sign * (phase * 40 + t * 23 + rot) end
-                    if name == "Easter" then
-                        rot *= 0.42
-                    end
-                    alpha += 0.78 * (1 - math.min(1, y * 10, (1 - y) * 10))
+            path:SetControlPoints(points)
+            return path
+        end
+        local function drift(i, x, y, size, color, step)
+            local image = sprite(x, y, size, color)
+            table.insert(runners, function(t)
+                local dx, dy, angle, alpha = step(t, i * 2.4)
+                image.Position = px(x + dx, y + dy)
+                image.Rotation = angle
+                image.ImageTransparency = math.clamp(alpha or 0.08, 0, 1)
+            end)
+            return image
+        end
+        local night = name == "Halloween"
+        if name == "NewYear" or night then
+            local moonX = if night then 143 else 90
+            dot(moonX, 23, if night then 34 else 22, if night then first else second, 0.1)
+            dot(moonX + 6, 19, if night then 29 else 20, rail)
+            for k = 1, 2 do
+                local col = rail:Lerp(first, if k == 1 then 0.23 else 0.44)
+                line(col, 0, 1.4, 48, function(q)
+                    return 22 + q * 196, 44 + k * 3 - abs(sin(q * 9 + k)) * 10 * sin(q * pi)
+                end)
+            end
+            if night then
+                for i = 1, 4 do
+                    local b = drift(i, 33, 14 + i * 5, 18, second, function(t, a)
+                        local phase = (t * 0.074 + i / 4) % 1
+                        return phase * 172,
+                            5 * sin(t * 2 + a),
+                            12 * cos(t * 2 + a),
+                            1 - math.min(1, phase * 9, (1 - phase) * 9)
+                    end)
+                    table.insert(runners, function(t)
+                        b.Size = px(17 + i, 13 + 4 * sin(8 * t + i))
+                    end)
                 end
-                item.Rotation = rot
-                item.ImageTransparency = math.clamp(alpha, 0, 1)
-                trail.Position = px(
-                    5 * sin(phase + t),
-                    if hanging then length + 5 else (if falling then -1 else 1) * (15 + 4 * pulse)
+            else
+                for i = 1, 12 do
+                    drift(i, 22 + i * 15, 1, if i % 3 == 0 then 13 else 7, first, function(t, a)
+                        local q = (t * (0.13 + i * 0.004) + a) % 1
+                        return 6 * sin(a + t), q * 53, 28 * t + a * 10, 1 - 0.93 * sin(pi * q)
+                    end)
+                end
+            end
+        elseif name == "Christmas" then
+            local function cable(q)
+                return 8 + 10 * abs(sin(q * pi * 2))
+            end
+            line(first, 0.48, 1, 48, function(q)
+                return 16 + 208 * q, cable(q)
+            end)
+            for i = 1, 9 do
+                local q = i / 10
+                local x, y = 16 + 208 * q, cable(q)
+                local length = if i % 2 == 0 then 5 else 12
+                line(first, 0.52, 1, 1, function(v)
+                    return x, y + v * length
+                end)
+                local color = if i % 3 == 0 then Color3.fromHex("FFE2A2") elseif i % 2 == 0 then first else second
+                drift(i, x, y + length + 6, if i % 2 == 0 then 14 else 19, color, function(t, a)
+                    local swing = sin(t * 1.6 + a)
+                    return 1.5 * swing, 0, -12 * swing, 0.15 + 0.12 * cos(t * 2 - a)
+                end)
+            end
+        elseif name == "SummerSolstice" then
+            drift(1, 120, 23, 36, first, function(t)
+                return 0, sin(t) * 2, t * 9, 0.03
+            end)
+            for i = 1, 3 do
+                line(if i == 1 then first else second, 0.12 + i * 0.1, 1.5, 62, function(q)
+                    return 16 + q * 208, 36 + 5 * i + 2 * sin(28 * q + 2 * i)
+                end)
+            end
+        elseif name == "EarthDay" then
+            local globe = dot(120, 30, 40, first, 0.73)
+            UI.create("UIStroke", globe, { Color = first, Thickness = 1, Transparency = 0.28 })
+            for i = -1, 1 do
+                line(first, 0.42, 1, 24, function(q)
+                    return 120 + 12 * i * sin(pi * q), 10 + 40 * q
+                end)
+            end
+            line(second, 0.16, 1, 60, function(q)
+                local a = q * pi * 2
+                return 120 + 68 * cos(a), 30 + 9 * sin(a) - 11 * cos(a)
+            end)
+            for i = 1, 3 do
+                drift(i, 120, 30, 18, second, function(t)
+                    local a = t * 0.55 + i * pi * 2 / 3
+                    return 68 * cos(a), 9 * sin(a) - 11 * cos(a), 25 * sin(a) - 18, 0.04
+                end)
+            end
+        elseif name == "Valentine" then
+            for i = 1, 9 do
+                local r = if i == 5 then 32 elseif i % 2 == 0 then 17 else 11
+                local b = drift(
+                    i,
+                    120 + (i - 5) * 22,
+                    26 + abs(i - 5) * 3,
+                    r,
+                    if i % 2 == 0 then second else first,
+                    function(t, a)
+                        return 1.8 * cos(t + a), 3 * sin(1.7 * t + a), 9 * sin(t + a), 0.06 + 0.08 * abs(i - 5)
+                    end
                 )
-                trail.BackgroundTransparency = math.clamp(alpha + 0.33 + 0.25 * sin(t * 3 + phase), 0, 1)
+                if i == 5 then
+                    table.insert(runners, function(t)
+                        local size = 32 + 3 * math.max(0, sin(t * 4)) ^ 5
+                        b.Size = px(size, size)
+                    end)
+                end
+            end
+        else
+            local spring = name == "Easter"
+            local colors = { first, second, Color3.fromHex("F8C5A3") }
+            for i = 1, 3 do
+                local radius = 24 + i * 5
+                line(colors[i], 0.27, 2, 36, function(q)
+                    return 120 + radius * cos(q * pi), 47 - radius * sin(q * pi)
+                end)
+            end
+            for i = 1, 6 do
+                local x = if i <= 3 then i * 22 + 11 else 229 - (7 - i) * 22
+                drift(i, x, 39, if spring then 21 else 18, colors[1 + i % 3], function(t, a)
+                    local hop = if spring then math.max(0, sin(t * 2 + a)) ^ 2 else 0.5 + 0.5 * cos(t + a)
+                    return 0, -10 * hop, 13 * sin(t + a), 0.04
+                end)
             end
         end
-        for i = 1, if mobile then 16 else 32 do
-            local side = i % 2
-            local across = i % 4 < 2
-            local color = if i % 3 == 0 then first else second
-            local dot = spark(layer, color, if i % 5 == 0 then 3 else 2)
-            local home = rng:NextNumber()
-            local phase = i * 2.39996
-            local rate = rng:NextNumber(0.019, 0.046)
-            table.insert(objects, function(t)
-                local pos = 0.04 + 0.92 * ((home + rate * t) % 1)
-                local gap = (if side == 1 then -1 else 1) * (5 + 4 * sin(phase + t))
-                dot.Position = if across then d(pos, 0, side, gap) else d(side, gap, pos, 0)
-                dot.BackgroundTransparency = 0.63 + 0.33 * sin(phase + 2.35 * t)
+        -- Small warm and cool highlights leave the reading area clear.
+        for i = 1, if w.mobile then 6 else 12 do
+            local edge = if i % 2 == 0 then 0 else 1
+            local spark = dot(0, 0, if i % 3 == 0 then 3 else 2, if edge == 0 then second else first, 0, layer)
+            table.insert(runners, function(t)
+                local q = (i * 0.382 + 0.019 * t) % 1
+                spark.Position = d(edge, if edge == 0 then 5 else -5, 0.08 + 0.84 * q, 0)
+                spark.BackgroundTransparency = 1 - (0.31 + 0.25 * sin(2 * t + i)) * sin(pi * q)
             end)
         end
         return function(t)
-            for _, run in objects do
-                run(t)
+            for _, draw in runners do
+                draw(t)
             end
         end
     end
@@ -10325,6 +10423,7 @@ modules["Core.OverlayPortal"] = function()
     local gui = game:GetService("GuiService")
     local Portal = {}
     local stack = {}
+    local active = {}
     local toasts = {}
     local d, px = UI.d, UI.px
     local function remove(list, x)
@@ -10353,6 +10452,7 @@ modules["Core.OverlayPortal"] = function()
         layer.Name = "PolymorphPortal"
         layer.ZIndex = if toast then 10000 else 100 + #stack * 2
         local pop = { maid = m, root = layer, height = opt.Height or 200, closed = false }
+        active[pop] = screen
         local before = gui.SelectedObject
         local scrim
         if not passive then
@@ -10421,6 +10521,7 @@ modules["Core.OverlayPortal"] = function()
         end
         local function finish()
             if m.dead then return end
+            active[pop] = nil
             remove(stack, pop)
             remove(toasts, pop)
             if toast then arrange() end
@@ -10522,6 +10623,11 @@ modules["Core.OverlayPortal"] = function()
         show(1)
         fade(1)
         return pop
+    end
+    function Portal.dismiss(screen)
+        for pop, parent in table.clone(active) do
+            if parent == screen and not pop.closed then pop:Close() end
+        end
     end
     function Portal.count()
         return #stack + #toasts
@@ -10865,8 +10971,8 @@ modules["Core.PrimitiveActions"] = function()
     local Fx = getModule("Core.PrimitiveEffects")
     local Theme = getModule("Core.ThemeRegistry")
     local px, d = UI.px, UI.d
-    local light = Color3.fromRGB(250, 250, 250)
-    local dark = Color3.fromRGB(30, 30, 30)
+    local light = "Text"
+    local dark = "Ink"
     local cache = {}
     local function github(ctx)
         local o, m, u = ctx.options, ctx.m, ctx.u
@@ -10940,8 +11046,8 @@ modules["Core.PrimitiveActions"] = function()
         local b = ctx.button("", 41, 41, 0, 0, function()
             c:Replay()
         end, true)
-        local sun = u.icon(b, "sun", px(10, 10), 21, "Black")
-        local moon = u.icon(b, "moon", px(10, 10), 21, "Black")
+        local sun = u.icon(b, "sun", px(10, 10), 21, "Ink")
+        local moon = u.icon(b, "moon", px(10, 10), 21, "Ink")
 
         local change = Motion.value(m, 0, "selection", function(t)
             t = math.clamp(t, 0, 1)
@@ -11011,7 +11117,7 @@ modules["Core.PrimitiveActions"] = function()
                 E.attach(
                     b,
                     effect,
-                    { Color = if raised then "Black" else "White", Label = t, Back = o.Back or "Back", Opacity = 0.28 }
+                    { Color = if raised then "Ink" else "Text", Label = t, Back = o.Back or "Back", Opacity = 0.28 }
                 )
             )
         end
@@ -11022,9 +11128,9 @@ modules["Core.PrimitiveActions"] = function()
                 o.Icon or (if raised then "copy" else "heart"),
                 px(10, 10),
                 19,
-                if raised then "Black" else "White"
+                if raised then "Ink" else "Text"
             )
-            check = u.icon(b, "check", px(10, 10), 19, if raised then "Black" else "White")
+            check = u.icon(b, "check", px(10, 10), 19, if raised then "Ink" else "Text")
             check.Visible = false
         end
         local scale = UI.create("UIScale", b, {})
@@ -11055,9 +11161,9 @@ modules["Core.PrimitiveActions"] = function()
             elseif name == "Icon Button" then
                 active = not active
                 if active then Fx.burst(ctx.stage, m, UDim2.fromScale(0.5, 0.5), "Particles", "Coral") end
-                b.BackgroundColor3 = if active then Color3.fromRGB(163, 39, 73) else dark
+                u.bind(b, "BackgroundColor3", if active then "Tonal" else "High")
             elseif name == "Particles" then
-                Fx.burst(ctx.stage, m, UDim2.fromScale(0.5, 0.5), "Particles", o.Color or "White")
+                Fx.burst(ctx.stage, m, UDim2.fromScale(0.5, 0.5), "Particles", o.Color or "Text")
             end
             ctx.emit(if name == "Icon Button" then active else title)
         end
@@ -11081,7 +11187,7 @@ modules["Core.PrimitiveActions"] = function()
                         entry.move(-57 + k * 32 + (if state then 0 else 25), snap)
                         entry.icon.Rotation = if state then 0 else 45
                         entry.icon.Position = d(1, -26, 0, 6)
-                        entry.btn.BackgroundColor3 = if state then Color3.fromRGB(47, 44, 55) else dark
+                        u.bind(entry.btn, "BackgroundColor3", if state then "Tonal" else "High")
                         table.insert(order, items[i])
                         k += 1
                     end
@@ -11109,7 +11215,7 @@ modules["Core.PrimitiveActions"] = function()
     end
     local function motionGrid(ctx)
         local u, m = ctx.u, ctx.m
-        local panel = ctx.place(u.box(ctx.stage, light, 12, px(138, 53)))
+        local panel = ctx.place(u.box(ctx.stage, "Primary", 12, px(138, 53)))
         local grid = {}
         for i = 0, 24 do
             local dot = u.box(panel, dark, 999, px(4, 4), px(13 + (i % 5) * 7, 11 + math.floor(i / 5) * 7))
@@ -11117,7 +11223,7 @@ modules["Core.PrimitiveActions"] = function()
             dot.BackgroundTransparency = 0.45
         end
         local run = true
-        local b, t = u.button(panel, "Pause", nil, "Black", 10, px(83, 46), px(52, 3), function()
+        local b, t = u.button(panel, "Pause", nil, "Ink", 10, px(83, 46), px(52, 3), function()
             ctx.control:Replay()
         end)
         local elapsed = 0
@@ -11144,10 +11250,12 @@ modules["Core.PrimitiveActions"] = function()
         local elements = {}
         local i = 1
         for j, title in pages do
-            local a = u.box(panel, Color3.fromHSV((0.56 + j * 0.073) % 1, 0.64, 0.39), 11)
-            u.text(a, title, d(1, -20, 0, 23), px(12, 89), "White", 22, true)
-            u.text(a, "Click for next page", d(1, -20, 0, 21), px(12, 116), "White", 12)
-            u.icon(a, ({ "grid", "folder", "controls" })[(j - 1) % 3 + 1], px(158, 19), 38, "White")
+            local a = u.box(panel, function(t)
+                return t.Tonal:Lerp(t.Card, ((j - 1) % 3) * 0.29)
+            end, 11)
+            u.text(a, title, d(1, -20, 0, 23), px(12, 89), "Text", 22, true)
+            u.text(a, "Click for next page", d(1, -20, 0, 21), px(12, 116), "Text", 12)
+            u.icon(a, ({ "grid", "folder", "controls" })[(j - 1) % 3 + 1], px(158, 19), 38, "Text")
             local move = Motion.value(m, 0, "slide", function(x)
                 a.Position = d(x, 0, 0, 0)
             end)
@@ -11175,7 +11283,7 @@ modules["Core.PrimitiveActions"] = function()
         elseif name == "Scroll Progress" then
             Fx.scroll(ctx)
         elseif name == "Spring" then
-            local b, t = u.button(ctx.stage, "Drag", "White", "Black", 999, px(61, 61), nil, function()
+            local b, t = u.button(ctx.stage, "Drag", "Primary", "Ink", 999, px(61, 61), nil, function()
                 ctx.emit(Vector2.zero)
             end)
             ctx.place(b, 0, 0)
@@ -11569,9 +11677,19 @@ modules["Core.PrimitiveControls"] = function()
                 fn()
             end)
             t.TextSize = 13
+            local mix = 0
+            local function background(p)
+                return p.High:Lerp(p.Primary, mix)
+            end
+            local function foreground(p)
+                return p.Text:Lerp(p.Ink, mix)
+            end
+            ctx.u.bind(b, "BackgroundColor3", background)
+            ctx.u.bind(t, "TextColor3", foreground)
             local on = Motion.value(ctx.m, 0, "color", function(x)
-                b.BackgroundColor3 = Color3.fromRGB(28, 28, 28):Lerp(Color3.fromRGB(244, 244, 244), x)
-                t.TextColor3 = Color3.new(1 - x, 1 - x, 1 - x)
+                mix = x
+                b.BackgroundColor3 = background(ctx.u.theme())
+                t.TextColor3 = foreground(ctx.u.theme())
             end, true)
             fn = function()
                 set[word] = not set[word]
@@ -11865,7 +11983,7 @@ modules["Core.PrimitiveEffects"] = function()
         local b, t = ctx.button("Replay", 64, 23, 0, 37, play)
         t.Position = px(7, 0)
         t.TextSize = 12
-        u.icon(b, "replay", px(6, 5), 13, "White")
+        u.icon(b, "replay", px(6, 5), 13, "Text")
         play()
     end
     local function scroll(ctx)
@@ -11933,7 +12051,7 @@ modules["Core.PrimitiveEffects"] = function()
                     or "Motion follows the content. Expand this panel to read more.\n\nThe card adjusts to the height of the text and follows changes in the font.",
                 px(189, 130),
                 px(12, 9),
-                "White",
+                "Text",
                 13
             )
             label.TextWrapped = true
@@ -12012,7 +12130,7 @@ modules["Core.PrimitiveEffects"] = function()
                     o.Title or "Profile",
                     d(1, 0, 0, 25),
                     d(0, 0, 1, -30),
-                    "White",
+                    "Text",
                     13,
                     true,
                     Enum.TextXAlignment.Center
@@ -12097,6 +12215,15 @@ modules["Core.ProfileStore"] = function()
         return { profiles = profiles, revision = rev }, nil
     end
     return Store
+end
+modules["Core.SceneLayout"] = function()
+    -- Work in unscaled window pixels. Exclude both text and button hit areas.
+    return function(width, left, actions)
+        local right = width - actions
+        local space = right - left
+        if space < 120 then return false, 0.5, 0 end
+        return true, math.min(1, (space - 2) / 240), math.round((left + right) * 0.5)
+    end
 end
 modules["Core.Scheduler"] = function()
     --!strict
@@ -12189,6 +12316,60 @@ modules["Core.SearchIndex"] = function()
         return { add = add, find = find }
     end
     return Index
+end
+modules["Core.SeasonShape"] = function()
+    local sin, cos, abs, pi = math.sin, math.cos, math.abs, math.pi
+    local function shape(name, x, y)
+        local r = x * x + y * y
+        if r > 1 then return 0 end
+        local angle = math.atan2(y, x)
+        if name == "NewYear" then
+            local a = (angle + pi / 6) % (pi / 3) - pi / 6
+            local u, v = math.sqrt(r) * cos(a), abs(math.sqrt(r) * sin(a))
+            if v < 0.049 or u < 0.8 and v < 0.25 and abs(u - v - 0.44) < 0.059 or abs(u - 0.34) + v < 0.13 then
+                return 1
+            end
+        elseif name == "Valentine" then
+            local a, b = x * 1.35, -y * 1.35 + 0.08
+            if (a * a + b * b - 1) ^ 3 - a * a * b ^ 3 < 0 then
+                return if (x + 0.37) ^ 2 + (y + 0.34) ^ 2 < 0.014 then 0.36 else 1
+            end
+        elseif name == "StPatrick" then
+            if abs(x - 0.19 * y) < 0.046 and y > 0 then return 0.84 end
+            for i = 0, 2 do
+                local a = i * 2 * pi / 3
+                local u, v = x * cos(a) + y * sin(a), x * sin(a) - y * cos(a)
+                if (abs(u) - 0.13) ^ 2 + (v - 0.57) ^ 2 < 0.078 or v > 0 and v < 0.56 and abs(u) < v * 0.69 then
+                    return 1
+                end
+            end
+        elseif name == "Easter" then
+            if (x / (0.69 + 0.14 * y)) ^ 2 + y * y < 0.94 then
+                return if abs(y - 0.1 * cos(11 * x)) < 0.09 or abs(abs(y) - 0.46) < 0.066 then 0.24 else 1
+            end
+        elseif name == "EarthDay" then
+            if abs(y) < 0.53 * (1 - x * x) then
+                return if abs(y - 0.07 * sin(3 * x)) < 0.041 or x < 0.49 and abs((x - abs(y)) % 0.42 - 0.2) < 0.036
+                    then 0.22
+                    else 1
+            end
+        elseif name == "SummerSolstice" then
+            if r < 0.25 or r > 0.39 and r < 0.92 and cos(angle * 10) > 0.48 then return 1 end
+        elseif name == "Halloween" then
+            local u = abs(x)
+            if u < 0.15 and y > -0.21 and y < 0.49 - u or u < 0.18 and y < 0 and y > -0.14 - 2 * u then
+                return 1
+            end
+            if y > -0.5 + 0.49 * (1 - u) ^ 2 and y < 0.31 - 0.53 * u - 0.2 * abs(sin(u * 10)) then return 1 end
+        else
+            if abs(x) < 0.21 and y < -0.48 and y > -0.91 then return 0.9 end
+            if x * x + (y - 0.14) ^ 2 < 0.49 then
+                return if abs(y - 0.16) < 0.09 or (x + 0.27) ^ 2 + (y + 0.19) ^ 2 < 0.018 then 0.22 else 1
+            end
+        end
+        return 0
+    end
+    return shape
 end
 modules["Core.Shortcuts"] = function()
     --!optimize 2
@@ -12296,6 +12477,22 @@ modules["Core.Signal"] = function()
     end
     return Signal
 end
+modules["Core.SliderMath"] = function()
+    --!strict
+    local numbers = {}
+    function numbers.snap(value: any, low: number, high: number, step: number): number
+        local n = tonumber(value) or low
+        if n ~= n or n <= low then return low end
+        if n >= high then return high end
+        local x = low + math.round((n - low) / step) * step
+        return math.clamp(math.round(x * 1e6) / 1e6, low, high)
+    end
+    function numbers.separate(value: number, nextValue: number, handle: number): (number, boolean)
+        if value == nextValue then return handle, true end
+        return if nextValue > value then 2 else 1, false
+    end
+    return numbers
+end
 modules["Core.Spring"] = function()
     --!strict
     --!native
@@ -12366,20 +12563,31 @@ modules["Core.ThemeRegistry"] = function()
     --!strict
     local dark = getModule("Themes.MD3Dark")
     local Signal = getModule("Core.Signal")
+    local fonts: { [string]: Enum.Font } = {}
+    for _, font in Enum.Font:GetEnumItems() do
+        fonts[font.Name] = font
+    end
     local themes: { [string]: any } = { MD3Dark = dark }
     local Registry = { Changed = Signal.new(), current = dark :: any }
     function Registry.get(name: string)
         return themes[name]
     end
+    local function channel(v: number)
+        return if v <= 0.04045 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
+    end
+    function Registry.ink(c: Color3)
+        local lum = 0.2126 * channel(c.R) + 0.7152 * channel(c.G) + 0.0722 * channel(c.B)
+        return if lum > 0.179 then Color3.new(0, 0, 0) else Color3.new(1, 1, 1)
+    end
     function Registry.register(name: string, overrides: any)
         assert(type(name) == "string" and name ~= "" and name ~= "Default", "Expected a theme name")
         local t: any = table.clone(dark)
         for k, v in overrides do
-            if typeof(t[k]) == "Color3" and type(v) == "string" and v:match("^#?%x%x%x%x%x%x$") then
+            if typeof(t[k]) == "Color3" and type(v) == "string" and string.match(v, "^#?%x%x%x%x%x%x$") then
                 v = Color3.fromHex(v)
             end
             if k == "Font" or k == "Medium" then
-                if type(v) == "string" then v = Enum.Font[v] end
+                if type(v) == "string" then v = fonts[v] end
                 assert(
                     typeof(v) == "EnumItem" and v.EnumType == Enum.Font and v ~= Enum.Font.Unknown,
                     "Invalid font"
@@ -12397,6 +12605,8 @@ modules["Core.ThemeRegistry"] = function()
                 t[k] = v
             end
         end
+        if overrides.Primary and not overrides.Ink then t.Ink = Registry.ink(t.Primary) end
+        if overrides.TextScale then assert(t.TextScale >= 0.5 and t.TextScale <= 3, "Invalid text scale") end
         if overrides.Font and not overrides.Medium then t.Medium = t.Font end
         t.Name = name
         themes[name] = table.freeze(t)
@@ -12412,7 +12622,10 @@ modules["Core.ThemeRegistry"] = function()
             Mint = Color3.fromHex(row[4]),
             Ink = Color3.fromHex("151515"),
             Line = tonal:Lerp(dark.High, 0.52),
-            Rail = dark.Surface:Lerp(tonal, 0.14),
+            Surface = dark.Surface:Lerp(tonal, 0.09),
+            Card = dark.Card:Lerp(tonal, 0.17),
+            High = dark.High:Lerp(tonal, 0.28),
+            Rail = dark.Surface:Lerp(tonal, 0.16),
             Sub = Color3.fromHex("A9A9A9"):Lerp(primary, 0.24),
             Text = Color3.fromHex("F8F8F8"):Lerp(primary, 0.09),
             Muted = Color3.fromHex("878787"):Lerp(primary, 0.18),
@@ -12506,20 +12719,27 @@ modules["Core.UI"] = function()
                     p
                 )
             end
+            local function stop()
+                if drag.dead then return end
+                active = nil
+                drag:Destroy()
+                if finish then finish() end
+            end
+            drag:Connect(Input.WindowFocusReleased, stop)
             drag:Connect(Input.InputChanged, function(nextInput)
                 if
                     (touch and nextInput == i)
                     or (not touch and nextInput.UserInputType == Enum.UserInputType.MouseMovement)
                 then
+                    if not Motion.visible(node) then
+                        stop()
+                        return
+                    end
                     sample(nextInput, false)
                 end
             end)
             drag:Connect(Input.InputEnded, function(input)
-                if input == i or (not touch and input.UserInputType == i.UserInputType) then
-                    active = nil
-                    drag:Destroy()
-                    if finish then finish() end
-                end
+                if input == i or (not touch and input.UserInputType == i.UserInputType) then stop() end
             end)
             sample(i, true)
         end)
@@ -12821,13 +13041,13 @@ modules["Core.Window"] = function()
     local Scheduler = getModule("Core.Scheduler")
     local Pool = getModule("Core.ObjectPool")
     local Maid = getModule("Core.Maid")
-    local Theme = getModule("Core.ThemeRegistry")
     local Index = getModule("Core.SearchIndex")
     local Builder = getModule("Core.Builder")
     local Catalog = getModule("Core.Catalog")
     local Config = getModule("Core.ConfigManager")
     local Navigation = getModule("Core.Navigation")
     local Shortcuts = getModule("Core.Shortcuts")
+    local Portal = getModule("Core.OverlayPortal")
     local Panels = getModule("Core.Panels")
     local Window = {}
     Window.__index = Window
@@ -12949,17 +13169,24 @@ modules["Core.Window"] = function()
         end
     end
     function Window:Open()
-        if self.gated then return end
+        if self.gated or self.dead then return end
         self.opened = true
+        if self.syncMouse then self.syncMouse() end
         self.showWindow(true)
         self.reopen.Root.Visible = false
         self:Warm()
     end
     function Window:Close()
+        if self.dead then return end
+        getModule("Core.Eyedropper").cancel(self.screen)
+        local focused = Input:GetFocusedTextBox()
+        if focused and focused:IsDescendantOf(self.screen) then focused:ReleaseFocus(false) end
+        if not self.gated then Portal.dismiss(self.screen) end
         for _, key in self.shortcuts or {} do
             key:cancel()
         end
         self.opened = false
+        if self.syncMouse then self.syncMouse() end
         self.showWindow(false)
         self.reopen.Root.Visible = true
         Scheduler.stop(self.warm)
@@ -12974,6 +13201,7 @@ modules["Core.Window"] = function()
     function Window:Destroy()
         if self.dead then return end
         self.dead = true
+        if self.syncMouse then self.syncMouse() end
         self.m:Destroy()
         self.screen:Destroy()
         Pool.clear()
@@ -13030,6 +13258,7 @@ modules["Core.Window"] = function()
         Window[kind] = function(self, options)
             local opts = table.clone(options)
             opts.Detached = not opts.Anchor
+            opts.Window = self
             local obj = self.m:Give(Catalog[kind]().new(self.Root, opts), "overlay")
             obj:Open()
             return obj
@@ -13146,7 +13375,9 @@ modules["Core.Window"] = function()
         self.move = Motion.value(m, 0, "selection", function(y)
             highlight.Position = px(0, y)
         end)
-        local results = u.box(rail, "Rail", nil, self.nav.Size, self.nav.Position)
+        local results = scroll(u, rail, self.nav.Size, self.nav.Position)
+        results.BackgroundTransparency = 0
+        u.bind(results, "BackgroundColor3", "Rail")
         results.ZIndex = 4
         results.Visible = false
         self.search = m:Give(Catalog.SearchInput().new(rail, {
@@ -13154,6 +13385,7 @@ modules["Core.Window"] = function()
             Placeholder = o.SearchPlaceholder or "Search modules...",
             Callback = function(q)
                 m:Remove("results")
+                results.CanvasPosition = Vector2.zero
                 results.Visible = q ~= ""
                 if q == "" then return end
                 local scope = m:Give(Maid.new(), "results")
@@ -13201,6 +13433,7 @@ modules["Core.Window"] = function()
         local main = u.box(frame, nil, nil)
         self.main = main
         local head = u.box(main, "Rail", 20, d(1, 0, 0, 62))
+        self.header = head
         local headEdge = u.box(head, "Rail", nil, d(1, 0, 0, 22), px(0, 40))
         u.box(head, "Line", nil, d(1, 0, 0, 1), px(0, 62))
         function self.refreshGlass()
@@ -13326,6 +13559,7 @@ modules["Core.Window"] = function()
             value = value and frame.Size.Y.Offset > 430
             telemetry.Visible = value
             self.nav.Size = d(1, -26, 1, if value then -210 else -121)
+            results.Size = self.nav.Size
             tag.Visible = value and not self.mobile and o.HeaderStats == true
             range.Visible = tag.Visible
         end

@@ -26,29 +26,38 @@ Pick a preset in **Interface** or edit a color in **Colors**. Both select the Cu
 | `Layout = "Top"` | Scrollable horizontal tabs with previous and next arrows. The menu opens search. |
 | `Columns = 2` on a tab | Two independent stacks. Phone scaling preserves both columns. A pane narrower than 625 logical pixels uses one stack. |
 | `Cursor = "Arrow"`, `"Ring"` or `"Crosshair"` | Draw the pointer over the active window or the minimized button. `"System"` restores the native pointer. |
+| `UnlockCursorWhenOpen = true` | Free the pointer while the window is open. The example saves this setting with the profile. |
 | `Font` | A name from `UI.Fonts`, or the corresponding Enum.Font item. The list comes from the current client and excludes Unknown. |
 | `Background` | A named effect from [Backgrounds](effects.md). Use `window:SetBackground("None")` to remove it. |
 
 Change the running window with `SetLayout`, `SetCursor`, `SetBackground` and `SetFont`. Hold and drag the title to move the window. After minimizing, drag the compact button. A movement of more than five pixels counts as a drag.
 
+### First-person games
+
+**Appearance → Text and pointer → Unlock cursor while open** is enabled by default. Holding the right mouse button lets the game handle camera movement. Releasing it frees the pointer again. Minimizing or unloading the last open window releases the override. The setting pauses on focus loss, in the Roblox menu and when switching to touch or a gamepad.
+
+Call `window:SetUnlockCursorWhenOpen(false)` to disable the override at runtime. It changes Roblox mouse behavior and visibility only. Games with independent camera controls can still process mouse movement.
+
 For a custom pointer, pass a table to `SetCursor`. Use `Style`, `Size` (12 to 128), `Color`, `Outline`, `OutlineWidth`, `Thickness`, `Dot`, `Gap` and `PressScale`. A `Hotspot` is a normalized Vector2 anchor and `Offset` is a Vector2 pixel offset. With `Style = "Image"`, supply `Image` as an asset ID or content URL, and optionally `ImageRectSize`, `ImageRectOffset` and `Transparency`. The system pointer stays enabled while the image loads. `Everywhere = true` extends the pointer outside the panel while it is visible.
 
-![Top tabs during the New Year theme in Roblox](top.png)
+![Top navigation in Roblox before the header artwork update](top.png)
+
+This screenshot shows the previous holiday trim.
 
 ## Holidays
 
-With `Theme = "Default"`, the local calendar selects an effect on these dates. `AutoHolidays = false` disables the calendar. The Holiday particles switch controls the animated trim separately. If editable images are unavailable, the trim uses native frames. Manual themes remain selected across date changes. Use `window:SetAutoHolidays(false)` or `window:SetTheme("Halloween")` to change the current window.
+With `Theme = "Default"`, the local calendar selects an effect on these dates. `AutoHolidays = false` disables the calendar. The **Holiday particles** switch controls the artwork independently of the colors. The scene uses the free space in the title bar and hides when less than 120 logical pixels remain. When Roblox cannot allocate an editable image, the scene uses icons from the bundled catalog. Manual themes remain selected across date changes. Use `window:SetAutoHolidays(false)` or `window:SetTheme("Halloween")` to change the current window.
 
 | Theme | Date | Decoration |
 | --- | --- | --- |
-| NewYear | Dec 31 and Jan 1 | Falling snow and rotating flakes |
-| Valentine | Feb 14 | Floating hearts |
-| StPatrick | Mar 17 | Swaying clovers |
-| Easter | Gregorian Easter | Bouncing striped eggs |
-| EarthDay | Apr 22 | Falling leaves |
-| SummerSolstice | Jun 21 | A drifting row of suns |
-| Halloween | Oct 31 | Bats with flapping wings |
-| Christmas | Dec 24 and 25 | Hanging lights |
+| NewYear | Dec 31 and Jan 1 | Snow over a moonlit ridge |
+| Valentine | Feb 14 | Floating hearts with a pulsing center |
+| StPatrick | Mar 17 | Clovers beneath a rainbow |
+| Easter | Gregorian Easter | Bouncing striped eggs and a pastel rainbow |
+| EarthDay | Apr 22 | Leaves orbiting a globe |
+| SummerSolstice | Jun 21 | Sunrise over waves |
+| Halloween | Oct 31 | Bats crossing a crescent moon |
+| Christmas | Dec 24 and 25 | Swinging ornaments on a garland |
 
 Use `HolidayDates` to change the schedule. Keys use month and day, such as `"12-30"`. Values are theme names or `false` to skip a date. `HolidayDecorations = false` hides the ornaments. Reduce motion keeps them still. Theme tokens are shared by all windows created from one library instance.
 

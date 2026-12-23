@@ -28,6 +28,11 @@ window = Polymorph:CreateWindow({
     Translations = {
         ru = (function()
             return {
+                ["Unlock cursor while open"] = "Свободный курсор",
+                ["Release the mouse in FPS games"] = "Освобождать мышь при открытии меню",
+                ["Holiday particles"] = "Праздничные частицы",
+                ["Animate the title bar"] = "Анимация в заголовке окна",
+                ["Theme"] = "Тема",
                 ["Animations"] = "Анимации",
                 ["Library   /   Animations"] = "Библиотека   /   Анимации",
                 ["Accent color"] = "Акцент",
@@ -290,6 +295,7 @@ window = Polymorph:CreateWindow({
             "Add",
             "Add a tag",
             "Animate the scale control",
+            "Animate the title bar",
             "Animation speed",
             "Appearance",
             "Appearance   /   Entire window",
@@ -329,7 +335,6 @@ window = Polymorph:CreateWindow({
             "Ctrl + K",
             "Cursor",
             "Custom",
-            "Decorate the window edges",
             "Default",
             "Delete",
             "Delete profile?",
@@ -439,6 +444,7 @@ window = Polymorph:CreateWindow({
             "Recorded actions",
             "Redo",
             "Reduce motion",
+            "Release the mouse in FPS games",
             "Remove background",
             "Rename",
             "Reorder the checklist",
@@ -508,6 +514,7 @@ window = Polymorph:CreateWindow({
             "Type sample text",
             "Undo",
             "Unload",
+            "Unlock cursor while open",
             "Use custom colors",
             "Using the library",
             "Verify",
@@ -523,6 +530,7 @@ window = Polymorph:CreateWindow({
     end)(),
     Theme = "Default",
     AutoHolidays = true,
+    UnlockCursorWhenOpen = true,
     Layout = "Side",
     Cursor = "System",
     Title = "Polymorph UI",
@@ -637,15 +645,8 @@ home:RippleButton({
     Radius = 14,
 })
 local custom = { Name = "Custom" }
-local function contrast(c)
-    local function channel(v)
-        return if v < 0.04045 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
-    end
-    local lum = 0.2126 * channel(c.R) + 0.7152 * channel(c.G) + 0.0722 * channel(c.B)
-    return if lum > 0.179 then Color3.fromHex("101010") else Color3.new(1, 1, 1)
-end
 local function applyCustom(activate)
-    custom.Ink = contrast(custom.Primary)
+    custom.Ink = Polymorph.Themes.ink(custom.Primary)
     Polymorph:AddTheme(custom)
     if activate then
         if personal.selectTheme:Get() ~= "Custom" then
@@ -764,6 +765,7 @@ colors:Button({
         scheme:Set("Lavender", true)
         rebuild()
         personal.selectTheme:Set("Default")
+        profiles:MarkDirty("primary")
     end,
 })
 local function applyScheme(title)
@@ -898,7 +900,7 @@ personal = (function()
         })
         local effects = season:Toggle({
             Title = "Holiday particles",
-            Desc = "Decorate the window edges",
+            Desc = "Animate the title bar",
             Compact = true,
             Height = 55,
             Value = true,
@@ -978,7 +980,7 @@ personal = (function()
             end,
         })
         local typeface =
-            tab:Card({ Column = 2, Title = "Text and pointer", Icon = "gravity:display", Height = 208, Gap = 9 })
+            tab:Card({ Column = 2, Title = "Text and pointer", Icon = "gravity:display", Height = 258, Gap = 9 })
         local font = typeface:Dropdown({
             Title = "Font",
             Values = UI.Fonts,
@@ -996,6 +998,17 @@ personal = (function()
             Searchable = false,
             Callback = function(v)
                 w:SetCursor(v)
+            end,
+        })
+        local unlock = typeface:Toggle({
+            Title = "Unlock cursor while open",
+            Desc = "Release the mouse in FPS games",
+            Compact = true,
+            Height = 55,
+            Value = w.UnlockCursorWhenOpen,
+            Flag = "mouseOverride",
+            Callback = function(v)
+                w:SetUnlockCursorWhenOpen(v)
             end,
         })
         local locale = tab:Card({ Column = 2, Title = "Language", Icon = "gravity:globe", Height = 208, Gap = 6 })
@@ -1041,6 +1054,7 @@ personal = (function()
             w:SetTheme(if table.find(themes, selectTheme:Get()) then selectTheme:Get() else "Default")
             w:SetFont(font:Get())
             w:SetCursor(cursor:Get())
+            w:SetUnlockCursorWhenOpen(unlock:Get())
             draw()
         end
         return {
@@ -1052,6 +1066,15 @@ personal = (function()
         }
     end
 end)()(window, Polymorph)
+function window:ApplyAppearance(palette, reduce)
+    for key, h in fields do
+        h:Set(palette[key], true)
+    end
+    reduced:Set(reduce)
+    rebuild()
+    applyCustom(true)
+    profiles:MarkDirty("primary")
+end
 local function sync()
     window:SetScale(scale:Get() / 100)
     window:SetTelemetry(fps:Get())
@@ -1311,7 +1334,7 @@ local buildEffects = (function()
         end
         local text = page("Typography", "gravity:brush", "Text   /   Tap a line to replay")
         local words = {
-            Gradient = { "Gradient text", Colors = { "#A884FF", "#EF73C2", "#FEA381", "#A884FF" } },
+            Gradient = { "Gradient text", Colors = { "Primary", "Mint", "Coral", "Primary" } },
             Highlight = { "Highlight text", Colors = { "Tonal", "High" } },
             Morphing = { { "Morphing text", "One word at a time", "Smooth transitions" } },
             Rolling = { "Rolling text" },
