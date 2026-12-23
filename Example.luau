@@ -9,7 +9,7 @@ local function fastSave()
         window.quick:Set(if ok then "Saved" else "Retry", true)
         window.m:Give(
             task.delay(1.6, function()
-                window.quick:Set("Quick Save", true)
+                if window.quick then window.quick:Set("Save", true) end
             end),
             "restoreSave"
         )
@@ -28,6 +28,15 @@ window = Polymorph:CreateWindow({
     Translations = {
         ru = (function()
             return {
+                ["Show widget"] = "Показывать виджет",
+                ["Sidebar widget"] = "Виджет боковой панели",
+                ["Display below the side tabs"] = "Под списком вкладок",
+                ["Cursor trail"] = "След курсора",
+                ["Shaders"] = "Освещение",
+                ["Random accent"] = "Случайный цвет",
+                ["Restore game lighting"] = "Вернуть освещение игры",
+                ["Grading and effects"] = "Цвет и эффекты",
+                ["Show current shortcut"] = "Показать сочетание клавиш",
                 ["Unlock cursor while open"] = "Свободный курсор",
                 ["Release the mouse in FPS games"] = "Освобождать мышь при открытии меню",
                 ["Holiday particles"] = "Праздничные частицы",
@@ -315,6 +324,7 @@ window = Polymorph:CreateWindow({
             "Check structure",
             "Checkbox",
             "Choose color",
+            "Choose widget",
             "Clear",
             "Click a key, then press the new combination. Escape cancels. Backspace clears the binding. Drag the minimized button to move it.",
             "Click the key to change",
@@ -333,34 +343,33 @@ window = Polymorph:CreateWindow({
             "Counter value",
             "Create playlist",
             "Ctrl + K",
+            "Current layout",
             "Cursor",
+            "Cursor trail",
             "Custom",
             "Default",
             "Delete",
             "Delete profile?",
+            "Display below the side tabs",
             "Done",
             "Drag the point",
             "Drag to bend the curve",
             "Drag to rotate",
             "Edit",
-            "Edit colors",
-            "Edit keyboard shortcuts",
             "Elapsed time",
             "English and Russian work offline. For other codes, Google receives only preset labels.",
             "Enter POLY",
             "Esc to cancel  ·  Backspace to clear",
             "Exporting",
             "Filter options below",
-            "Find a page",
             "Flip button",
             "Follow the calendar",
             "Font",
-            "Frame counter",
             "Frame rate",
             "Full avatar",
             "Go back",
-            "Go to Profiles to create one.",
             "Got it",
+            "Grading and effects",
             "Help",
             "Hide window",
             "Hold",
@@ -404,7 +413,7 @@ window = Polymorph:CreateWindow({
             "Next",
             "Next background",
             "No matches",
-            "No profiles",
+            "No search results",
             "Note revisions",
             "Notes",
             "Notification hotkey",
@@ -412,10 +421,7 @@ window = Polymorph:CreateWindow({
             "Numeric input",
             "Only events from these controls",
             "Open",
-            "Open page wheel",
-            "Open profiles",
             "Open search",
-            "Open settings",
             "Open window",
             "Paste a profile from the clipboard",
             "Pause",
@@ -435,8 +441,10 @@ window = Polymorph:CreateWindow({
             "Profile copied",
             "Profile name",
             "Profile saved",
+            "Profile size",
             "Profiles",
             "Quick Save",
+            "Random accent",
             "Rating",
             "Read JSON",
             "Read only",
@@ -455,6 +463,7 @@ window = Polymorph:CreateWindow({
             "Restore English",
             "Restore default colors",
             "Restore default shortcuts",
+            "Restore game lighting",
             "Restore saved",
             "Restore tags",
             "Retry",
@@ -483,15 +492,18 @@ window = Polymorph:CreateWindow({
             "Settings   /   Motion",
             "Settings   /   Profiles",
             "Settings   /   Workspace",
+            "Shaders",
             "Shortcuts",
             "Show a notification after confirming.",
+            "Show current shortcut",
             "Show hints on hover",
             "Show loading skeleton",
             "Show notification",
             "Show or hide the window",
-            "Show performance in the sidebar",
             "Show session HUD",
             "Show snackbar",
+            "Show widget",
+            "Sidebar widget",
             "Sky",
             "Slider track",
             "Speed",
@@ -510,6 +522,7 @@ window = Polymorph:CreateWindow({
             "Tooltips",
             "Transfer settings",
             "Transitions",
+            "Try a different search term.",
             "Type a label and press Enter",
             "Type sample text",
             "Undo",
@@ -520,12 +533,13 @@ window = Polymorph:CreateWindow({
             "Verify",
             "Volume",
             "Wavy slider",
+            "Widget wheel",
             "Window",
-            "Window background",
             "Window colors",
             "Window position",
             "Window scale",
             "Window settings",
+            "World   /   Lighting",
         }
     end)(),
     Theme = "Default",
@@ -539,14 +553,15 @@ window = Polymorph:CreateWindow({
     SidebarWidth = 182,
     ToggleKey = "RightShift",
     Telemetry = true,
+    SidebarWidget = "Server",
     MeterLabel = "144 FPS target",
     SearchPlaceholder = "Search...",
     QuickSave = fastSave,
     QuickActions = {
         {
-            Title = "Open profiles",
+            Title = "Profile size",
             Callback = function()
-                window:SelectTab("Profiles")
+                window:Notify({ Title = #window.ConfigManager:Export() .. " bytes", Snackbar = true })
             end,
         },
         {
@@ -579,10 +594,19 @@ local configs = window:Tab({
 })
 local help = window:Tab({ Title = "Shortcuts", Path = "Help", Icon = "gravity:keyboard" })
 
-local layout = home:Card({ Title = "Window", Icon = "gravity:display", Height = 226, Gap = 7 })
+local layout = home:Card({ Title = "Window", Icon = "gravity:display", Height = 306, Gap = 7 })
+local widget = layout:Dropdown({
+    Title = "Sidebar widget",
+    Values = { "Server", "Profile", "Health", "Clock", "Session", "Performance" },
+    Value = "Server",
+    Flag = "widget",
+    Callback = function(v)
+        window:SetWidget(v)
+    end,
+})
 local fps = layout:Toggle({
-    Title = "Frame counter",
-    Desc = "Show performance in the sidebar",
+    Title = "Show widget",
+    Desc = "Display below the side tabs",
     Value = true,
     Compact = true,
     Height = 54,
@@ -636,14 +660,6 @@ local function restore()
         end,
     })
 end
-home:RippleButton({
-    Title = "Reset preferences",
-    Icon = "gravity:arrow-rotate-left",
-    Variant = "Elevated",
-    Callback = restore,
-    Height = 44,
-    Radius = 14,
-})
 local custom = { Name = "Custom" }
 local function applyCustom(activate)
     custom.Ink = Polymorph.Themes.ink(custom.Primary)
@@ -671,7 +687,7 @@ local function paintKey(key, value)
         "palette"
     )
 end
-local accent = home:Card({ Column = 2, Title = "Accent color", Icon = "gravity:bucket-paint", Height = 233 })
+local accent = home:Card({ Column = 2, Title = "Accent color", Icon = "gravity:bucket-paint", Height = 222 })
 local pick = accent:Colorpicker({
     Title = "Buttons and switches",
     Flag = "primary",
@@ -680,7 +696,7 @@ local pick = accent:Colorpicker({
         paintKey("Primary", v)
     end,
 })
-local presets = home:Card({ Column = 2, Title = "Color presets", Icon = "gravity:layers", Height = 166, Gap = 9 })
+local presets = home:Card({ Column = 2, Title = "Color presets", Icon = "gravity:layers", Height = 143, Gap = 7 })
 local schemes = {
     ["Lavender"] = { "CEC0ED", "534379", "80CBC4" },
     ["Mint"] = { "93DCCA", "245950", "91DBBE" },
@@ -778,14 +794,23 @@ local function applyScheme(title)
 end
 scheme.Changed:Connect(applyScheme)
 presets:LiquidButton({
-    Title = "Edit colors",
+    Title = "Random accent",
     Icon = "controls",
     Variant = "Filled",
     Radius = 14,
-    Height = 46,
+    Height = 42,
     Callback = function()
-        window:SelectTab(colors)
+        pick:Set(Color3.fromHSV(math.random(), 0.32, 0.96))
     end,
+})
+home:RippleButton({
+    Column = 2,
+    Title = "Reset preferences",
+    Icon = "gravity:arrow-rotate-left",
+    Variant = "Elevated",
+    Callback = restore,
+    Height = 44,
+    Radius = 14,
 })
 
 local motion =
@@ -915,14 +940,7 @@ personal = (function()
             Path = "Appearance   /   Entire window",
             Gap = 12,
         })
-        tab:Button({
-            Title = "Window background",
-            Icon = "gravity:layers",
-            Variant = "Tonal",
-            Callback = function()
-                scene:Select()
-            end,
-        })
+
         local kinds =
             { "None", "Bubble", "Glyph", "Gradient", "GravityStars", "Hexagon", "Hole", "Stars", "Topography" }
         local intensity, speed, wallpaper
@@ -980,7 +998,7 @@ personal = (function()
             end,
         })
         local typeface =
-            tab:Card({ Column = 2, Title = "Text and pointer", Icon = "gravity:display", Height = 258, Gap = 9 })
+            tab:Card({ Column = 2, Title = "Text and pointer", Icon = "gravity:display", Height = 346, Gap = 9 })
         local font = typeface:Dropdown({
             Title = "Font",
             Values = UI.Fonts,
@@ -992,12 +1010,36 @@ personal = (function()
         })
         local cursor = typeface:Dropdown({
             Title = "Cursor",
-            Values = { "System", "Arrow", "Crosshair", "Ring" },
+            Values = {
+                "System",
+                "Arrow",
+                "Crosshair",
+                "Ring",
+                "Diamond",
+                "Orbit",
+                "Compass",
+                "Chevron",
+                "Spark",
+                "Pulse",
+                "Focus",
+                "Feather",
+                "Prism",
+            },
             Value = "System",
             Flag = "pointer",
             Searchable = false,
             Callback = function(v)
                 w:SetCursor(v)
+            end,
+        })
+        local trail = typeface:Dropdown({
+            Title = "Cursor trail",
+            Values = { "Off", "Ribbon", "Dots", "Fireflies" },
+            Value = "Off",
+            Flag = "trail",
+            Searchable = false,
+            Callback = function(v)
+                w:SetCursorTrail(v)
             end,
         })
         local unlock = typeface:Toggle({
@@ -1053,6 +1095,7 @@ personal = (function()
             w:SetHolidayDecorations(effects:Get())
             w:SetTheme(if table.find(themes, selectTheme:Get()) then selectTheme:Get() else "Default")
             w:SetFont(font:Get())
+            w:SetCursorTrail(trail:Get())
             w:SetCursor(cursor:Get())
             w:SetUnlockCursorWhenOpen(unlock:Get())
             draw()
@@ -1077,6 +1120,7 @@ function window:ApplyAppearance(palette, reduce)
 end
 local function sync()
     window:SetScale(scale:Get() / 100)
+    window:SetWidget(widget:Get())
     window:SetTelemetry(fps:Get())
     window:SetTooltips(tips:Get())
     dock.Options.Callback(dock:Get())
@@ -1190,7 +1234,7 @@ local profileStatus = (function()
                                 return
                             end
                             if table.find(names, name:Get()) then
-                                toast("Name already exists. Use Quick Save to update the active profile.")
+                                toast("Name already exists. Use Save to update the active profile.")
                                 return
                             end
                             report(w:Save(name:Get()))
@@ -1250,7 +1294,7 @@ local profileStatus = (function()
             Import = function(_, text)
                 local ok, err = profiles:Import(text)
                 assert(ok, err)
-                toast("Profile applied. Use Quick Save to keep it.")
+                toast("Profile applied. Use Save to keep it.")
             end,
         })
         tab:Paragraph({
@@ -1258,16 +1302,16 @@ local profileStatus = (function()
             Title = "How saving works",
             Height = 119,
             Content = if provider
-                then "Quick Save updates the active profile. Save as creates a copy. Changes save after five seconds. Load a profile before renaming or deleting it."
+                then "Save updates the active profile. Save as creates a copy. Changes save after five seconds. Load a profile before renaming or deleting it."
                 else "Use Import JSON to apply settings. Configure storage to save profiles between sessions.",
         })
         tab:Button({
             Column = 2,
-            Title = "Edit keyboard shortcuts",
+            Title = "Show current shortcut",
             Variant = "Tonal",
             Icon = "gravity:keyboard",
             Callback = function()
-                w:SelectTab("Shortcuts")
+                toast("Toggle window: " .. w:GetShortcut("Toggle"))
             end,
         })
         return status
@@ -1308,6 +1352,55 @@ help:Button({
         for _, h in help.nodes do
             if h.Kind == "Keybind" then h:Reset() end
         end
+    end,
+})
+local shaders =
+    window:Tab({ Title = "Shaders", Path = "World   /   Lighting", Icon = "gravity:sun", Columns = 2, Save = false })
+local grade
+local buttons = {}
+local function applyScene(name)
+    local ok, err = window:SetShader(name, grade and grade:Get() / 100 or 1)
+    if not ok then toast(tostring(err)) end
+    for scene, button in buttons do
+        button:Set(scene == window.Shader, true)
+    end
+end
+for i, name in Polymorph.Shaders do
+    buttons[name] = shaders:Toggle({
+        Title = name,
+        Swatch = Polymorph.ShaderColors[name],
+        Column = if i <= 6 then 1 else 2,
+        Compact = true,
+        Height = 46,
+        Value = false,
+        Callback = function(on)
+            applyScene(if on then name else "Off")
+        end,
+    })
+end
+shaders:Button({
+    Title = "Restore game lighting",
+    Variant = "Tonal",
+    Icon = "gravity:arrow-rotate-left",
+    Callback = function()
+        applyScene("Off")
+    end,
+})
+grade = shaders:Slider({
+    Title = "Grading and effects",
+    Column = 2,
+    Min = 0,
+    Max = 100,
+    Value = 100,
+    Step = 5,
+    Suffix = "%",
+    Callback = function()
+        window.m:Give(
+            task.delay(0.14, function()
+                if window.Shader ~= "Off" then applyScene(window.Shader) end
+            end),
+            "adjustGrade"
+        )
     end,
 })
 local audio = window:Tab({ Title = "Music", Icon = "music", Path = "Library   /   Music" })
@@ -1398,17 +1491,17 @@ local buildEffects = (function()
         buttons:Button({ Title = "Save profile", Icon = "file", Callback = w.options.QuickSave })
         buttons:FlipButton({
             Title = "Flip button",
-            Back = "Open colors",
+            Back = "Flipped",
             Variant = "Tonal",
             Callback = function()
-                w:SelectTab("Colors")
+                notice("Flipped")
             end,
         })
         buttons:LiquidButton({
             Title = "Liquid button",
             Variant = "Elevated",
             Callback = function()
-                w:SelectTab("Appearance")
+                notice("Liquid button pressed")
             end,
         })
         buttons:RippleButton({
@@ -1446,7 +1539,7 @@ local buildEffects = (function()
             Popover = {
                 Callback = function(v)
                     change("tips", v.Tooltips)
-                    change("fps", v["Frame counter"])
+                    change("fps", v["Show widget"])
                 end,
             },
             Questionnaire = {
@@ -1458,7 +1551,7 @@ local buildEffects = (function()
             Shine = {
                 Text = "Shine",
                 Callback = function()
-                    w:SelectTab("Typography")
+                    notice("Shine")
                 end,
             },
             Magnetic = {
@@ -1635,29 +1728,29 @@ local gallery = (function()
                 Title = "Colors",
                 Icon = "drop",
                 Callback = function()
-                    window:SelectTab("Colors")
+                    report(window.ThemeName)
                 end,
             },
             {
                 Title = "Profiles",
                 Icon = "file",
                 Callback = function()
-                    window:SelectTab("Profiles")
+                    report(#window.ConfigManager:Export() .. " bytes")
                 end,
             },
             {
                 Title = "Help",
                 Icon = "info",
                 Callback = function()
-                    window:SelectTab("Shortcuts")
+                    report("Toggle window: " .. window:GetShortcut("Toggle"))
                 end,
             },
         }
         actions:SplitButton({
-            Title = "Open settings",
+            Title = "Current layout",
             Items = tasks,
             Callback = function()
-                window:SelectTab("Interface")
+                report(window.layout)
             end,
         })
         actions:ConnectedButtonGroup({ Items = tasks })
@@ -1725,9 +1818,9 @@ local gallery = (function()
         overlays:Popup({
             Trigger = "Quick settings",
             Title = "Window",
-            Items = { { Title = "Frame counter", Value = true }, { Title = "Tooltips", Value = true } },
+            Items = { { Title = "Show widget", Value = true }, { Title = "Tooltips", Value = true } },
             Callback = function(v)
-                window.ConfigManager.flags.fps:Set(v["Frame counter"])
+                window.ConfigManager.flags.fps:Set(v["Show widget"])
                 window.ConfigManager.flags.tips:Set(v.Tooltips)
             end,
         })
@@ -1740,15 +1833,15 @@ local gallery = (function()
             Action = {
                 Title = "Help",
                 Callback = function()
-                    window:SelectTab("Shortcuts")
+                    report("Toggle window: " .. window:GetShortcut("Toggle"))
                 end,
             },
         })
         overlays:Button({
             Title = "Hover for a hint",
-            Tooltip = "Click to open help",
+            Tooltip = "Show the window shortcut",
             Callback = function()
-                window:SelectTab("Shortcuts")
+                report("Toggle window: " .. window:GetShortcut("Toggle"))
             end,
         })
         local alerts = category("Feedback")
@@ -1789,12 +1882,12 @@ local gallery = (function()
             },
         })
         content:EmptyState({
-            Title = "No profiles",
-            Desc = "Go to Profiles to create one.",
+            Title = "No search results",
+            Desc = "Try a different search term.",
             Action = {
-                Title = "Open",
+                Title = "Profile size",
                 Callback = function()
-                    window:SelectTab("Profiles")
+                    report(#window.ConfigManager:Export() .. " bytes")
                 end,
             },
         })
@@ -1995,22 +2088,24 @@ local extras = (function()
         local navigation = group("Quick actions", 2)
         local function commands()
             local list = {}
-            for _, target in window.tabs do
+            for _, target in { "Server", "Profile", "Clock", "Health", "Session", "Performance" } do
                 table.insert(list, {
-                    Title = target.Title,
+                    Title = target,
                     Callback = function()
-                        window:SelectTab(target)
+                        window.ConfigManager.flags.widget:Set(target)
+                        window.ConfigManager.flags.fps:Set(true)
+                        notice(target .. " widget")
                     end,
                 })
             end
             return list
         end
-        navigation:CommandPalette({ Title = "Find a page", GetItems = commands })
-        navigation:RadialWheel({ Title = "Open page wheel", Slots = commands() })
+        navigation:CommandPalette({ Title = "Choose widget", GetItems = commands })
+        navigation:RadialWheel({ Title = "Widget wheel", Slots = commands() })
         navigation:Space({ Height = 3 })
         navigation = navigation:Right()
         navigation:Quote({
-            Text = "Find actions by name with the command palette or browse the wheel to switch pages.",
+            Text = "Choose a sidebar widget with the command palette or wheel.",
         })
         local clipboard = Polymorph:Capabilities().Clipboard
         navigation:Link({

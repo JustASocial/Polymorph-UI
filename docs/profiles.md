@@ -1,12 +1,12 @@
 # Profiles and access
 
-In the example, **Quick Save** writes the active profile. **Profiles** shows the active name and unsaved state. Enter a new name and choose **Save as** to keep a separate copy. Select a saved name and choose **Load** before renaming or deleting it. **Copy profile JSON** uses the clipboard directly. **Import JSON** applies a profile to this session. Use Quick Save to keep the result.
+In the example, **Save** writes the active profile. **Profiles** shows the active name and unsaved state. Enter a new name and choose **Save as** to keep a separate copy. Select a saved name and choose **Load** before renaming or deleting it. **Copy profile JSON** uses the clipboard directly. **Import JSON** applies a profile to this session. Use Save to keep the result.
 
 ## Shortcuts
 
 ![Changing the three window shortcuts in Roblox](shortcuts.png)
 
-Click a key in **Shortcuts**, then press its replacement. Ctrl, Shift, Alt and Meta can be combined with a key or mouse button. Esc cancels, Backspace or Delete clears. The key beside Quick Save also starts capture. Choosing an occupied combination keeps the old binding and shows the conflicting action.
+Click a key in **Shortcuts**, then press its replacement. Ctrl, Shift, Alt and Meta can be combined with a key or mouse button. Esc cancels, Backspace or Delete clears. The key beside Save also starts capture. Choosing an occupied combination keeps the old binding and shows the conflicting action.
 
 Use `window:GetShortcut("Toggle")` and `window:SetShortcut("Search", "Ctrl+K")` for the two built-in actions. A Keybind with `Action = "Toggle"` or `Action = "Search"` edits the existing shortcut. Assign a unique `Flag` to save it. Additional actions accept `Mode` set to Press, Hold or Toggle. Use `OnPress(key, on)` and `OnRelease` for hold behavior. `Global = false` limits the action to the visible control.
 

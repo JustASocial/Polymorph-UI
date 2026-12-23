@@ -6,6 +6,8 @@ A single Luau file for Roblox settings panels. Put tabs on the side or across th
 
 [Library](Polymorph.luau) · [Interactive example](Example.luau) · [Controls](docs/controls.md) · [Motion](docs/effects.md) · [Appearance](docs/appearance.md) · [Profiles and keys](docs/profiles.md) · [Music](docs/music.md)
 
+[Lighting and weather](docs/appearance.md#shaders) · [Cursor trails](docs/appearance.md#pointers-and-trails) · [Header actions and widgets](docs/appearance.md#header-and-sidebar)
+
 ## Run the example
 
 In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. In first-person games, **Appearance → Unlock cursor while open** frees the pointer until the window is minimized. Hold the right mouse button for camera control. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.

@@ -25,7 +25,7 @@ Pick a preset in **Interface** or edit a color in **Colors**. Both select the Cu
 | `Layout = "Side"` | Tabs in the left rail. This is the default. |
 | `Layout = "Top"` | Scrollable horizontal tabs with previous and next arrows. The menu opens search. |
 | `Columns = 2` on a tab | Two independent stacks. Phone scaling preserves both columns. A pane narrower than 625 logical pixels uses one stack. |
-| `Cursor = "Arrow"`, `"Ring"` or `"Crosshair"` | Draw the pointer over the active window or the minimized button. `"System"` restores the native pointer. |
+| `Cursor = "Arrow"`, `"Ring"` or `"Crosshair"` | Draw the pointer across the game viewport. `"System"` restores the native pointer. |
 | `UnlockCursorWhenOpen = true` | Free the pointer while the window is open. The example saves this setting with the profile. |
 | `Font` | A name from `UI.Fonts`, or the corresponding Enum.Font item. The list comes from the current client and excludes Unknown. |
 | `Background` | A named effect from [Backgrounds](effects.md). Use `window:SetBackground("None")` to remove it. |
@@ -38,7 +38,7 @@ Change the running window with `SetLayout`, `SetCursor`, `SetBackground` and `Se
 
 Call `window:SetUnlockCursorWhenOpen(false)` to disable the override at runtime. It changes Roblox mouse behavior and visibility only. Games with independent camera controls can still process mouse movement.
 
-For a custom pointer, pass a table to `SetCursor`. Use `Style`, `Size` (12 to 128), `Color`, `Outline`, `OutlineWidth`, `Thickness`, `Dot`, `Gap` and `PressScale`. A `Hotspot` is a normalized Vector2 anchor and `Offset` is a Vector2 pixel offset. With `Style = "Image"`, supply `Image` as an asset ID or content URL, and optionally `ImageRectSize`, `ImageRectOffset` and `Transparency`. The system pointer stays enabled while the image loads. `Everywhere = true` extends the pointer outside the panel while it is visible.
+For a custom pointer, pass a table to `SetCursor`. Use `Style`, `Size` (12 to 128), `Color`, `Outline`, `OutlineWidth`, `Thickness`, `Dot`, `Gap` and `PressScale`. A `Hotspot` is a normalized Vector2 anchor and `Offset` is a Vector2 pixel offset. With `Style = "Image"`, supply `Image` as an asset ID or content URL, and optionally `ImageRectSize`, `ImageRectOffset` and `Transparency`. The system pointer stays enabled while the image loads. `Everywhere = false` limits the pointer to the panel and its minimized button.
 
 ![New Year theme with top navigation and the cursor unlock setting in Roblox](top.png)
 
@@ -57,7 +57,27 @@ With `Theme = "Default"`, the local calendar selects an effect on these dates. `
 | Halloween | Oct 31 | Bats crossing a crescent moon |
 | Christmas | Dec 24 and 25 | Swinging ornaments on a garland |
 
-Use `HolidayDates` to change the schedule. Keys use month and day, such as `"12-30"`. Values are theme names or `false` to skip a date. `HolidayDecorations = false` hides the ornaments. Reduce motion keeps them still. Theme tokens are shared by all windows created from one library instance.
+Use `HolidayDates` to change the schedule. Keys use month and day, such as `"12-30"`. Values are theme names or `false` to skip a date. `HolidayDecorations = false` hides the header, sidebar ornament, edge particles and click bursts. Reduce motion keeps them still. Theme tokens are shared by all windows created from one library instance.
+
+## Pointers and trails
+
+**Appearance** offers Arrow, Crosshair, Ring, Diamond, Orbit, Compass, Chevron, Spark, Pulse, Focus, Feather and Prism. The selected style follows the mouse across the viewport even when the window is minimized. Roblox menus, camera capture, touch and gamepad input pause it.
+
+Choose Ribbon, Dots, Fireflies or Off under **Cursor trail**. Trails also work with the system cursor. Use `SetCursorTrail` for a live change or pass `CursorTrail` when creating a window. Pointer options include `TrailColor`, `TrailLength` (4–36 samples) and `TrailDuration` (0.06–1.2 seconds). Reduced motion disables trails and holiday click particles.
+
+## Header and sidebar
+
+Use `HeaderActions` to place controls before the shortcut key. Each item takes a `Title`, `Icon`, `Color`, `Width` and `Callback(window)`. Add `Items` for a split menu, or supply `Build(host, window, scope)` to mount any control. Return a cleanup function or a control with a Destroy method. Overflow scrolls horizontally. `ShowShortcut = false` hides the shortcut button. The example uses `QuickSave` to append Save. Omit that option to leave it out. `SetHeaderActions` replaces the entire action list.
+
+Choose **Interface → Sidebar widget** or use `SidebarWidget` and `SetWidget`. Server shows the game thumbnail, player count, capacity and latency. Profile shows the local avatar and names. Health follows the current character. Clock uses local time. Session measures time since the window opened. Performance shows frame timing. `SetTelemetry(false)` hides the widget.
+
+## Shaders
+
+![Lighting presets and the server widget in Roblox](shaders.png)
+
+Choose one preset at a time. **Restore game lighting** clears it. These are local Roblox lighting, atmosphere, cloud, particle and post-processing effects. The example starts with game lighting on every launch. The grading slider adjusts color correction, bloom, sun rays and weather strength. It leaves the time of day unchanged.
+
+Use `SetShader(name, intensity)` with a name from `Polymorph.Shaders` and a strength from 0 to 1. `SetShader("Off")` and unloading the window release the effects. Restoration preserves properties changed by the game during the preview. Dynamic day cycles can override a preset. Graphics quality and the existing sky affect the result. Look north (negative Z) for Aurora and up for Meteor Shower. Reduced motion pauses the storm, fireflies and meteors.
 
 ## Language
 

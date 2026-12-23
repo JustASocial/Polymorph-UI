@@ -5903,11 +5903,12 @@ modules["Components.SplitButton"] = function()
         local c = C.new(parent, o, "SplitButton", 38, o.Title or "Save")
         local u, m, root = c.u, c.m, c.Root
         local row = u.box(root, o.Color or "Tonal", o.Radius or "Pill")
-        u.stroke(row, "Line")
+        if not o.Header then u.stroke(row, "Line") end
         local _, txt = u.button(row, "", nil, "Text", 16, d(1, -38, 1, 0), nil, function()
             c:Emit(c.value)
         end)
-        u.box(row, "Muted", 1, px(1, 20), d(1, -38, 0.5, -10))
+        u.box(row, if o.Header then "Sub" else "Muted", 1, px(1, 14), d(1, -38, 0.5, -7)).BackgroundTransparency =
+            0.6
         function c:Open()
             local items = o.Items or o.Values or {}
             if #items == 0 then
@@ -6315,6 +6316,11 @@ modules["Components.Toggle"] = function()
         border.Enabled = not o.Compact
         local inset = o.Padding or u.style().Padding or 12
         local left = if tile then 38 else inset
+        if o.Swatch and not tile then
+            local chip = u.box(btn, Color3.new(1, 1, 1), 8, px(23, 23), d(0, left, 0.5, -12))
+            UI.create("UIGradient", chip, { Color = o.Swatch, Rotation = 68 })
+            left += 34
+        end
         local w = if tile then 12 elseif o.Keybind then inset + 126 else inset + 52
         local label = u.text(
             btn,
@@ -8265,6 +8271,9 @@ modules["Core.Cursor"] = function()
 
     local Cursor = {}
     local styles = { system = "System", arrow = "Arrow", crosshair = "Crosshair", ring = "Ring", image = "Image" }
+    for _, style in { "Diamond", "Orbit", "Compass", "Chevron", "Spark", "Pulse", "Focus", "Feather", "Prism" } do
+        styles[style:lower()] = style
+    end
     local px, unit = UI.px, UDim2.fromScale
     local owner
     local mouse = Enum.UserInputType
@@ -8290,11 +8299,16 @@ modules["Core.Cursor"] = function()
             if id == "" then o.Style = "System" end
             o.Image = if id:match("^%d+$") then "rbxassetid://" .. id else id
         end
+        o.Everywhere = o.Everywhere ~= false
         o.Size = math.round(number(o.Size, 24, 12, 128))
         o.Thickness = number(o.Thickness, 2, 1, o.Size / 5)
         o.PressScale = number(o.PressScale, 0.84, 0.5, 1.5)
         o.Offset = if typeof(o.Offset) == "Vector2" then o.Offset else Vector2.zero
-        local anchor = if o.Style == "Arrow" or o.Style == "Image" then Vector2.zero else UI.center
+        local anchor = if o.Style == "Arrow"
+                or o.Style == "Feather"
+                or o.Style == "Image"
+            then Vector2.zero
+            else UI.center
         o.Hotspot = if typeof(o.Hotspot) == "Vector2" then o.Hotspot else anchor
         return o
     end
@@ -8332,6 +8346,7 @@ modules["Core.Cursor"] = function()
             line.AnchorPoint = UI.center
             if border > 0 then u.stroke(line, edge, border).Transparency = 0 end
         end
+        if o.Style == "System" then return root, press, nil end
         if o.Style == "Image" then
             image = UI.create("ImageLabel", root, {
                 BackgroundTransparency = 1,
@@ -8343,27 +8358,93 @@ modules["Core.Cursor"] = function()
                 ImageTransparency = number(o.Transparency, 0, 0, 1),
             })
             u.bind(image, "ImageColor3", ink)
-        elseif o.Style == "Arrow" then
+        elseif o.Style == "Arrow" or o.Style == "Feather" then
             -- Tip is the click point. Keep the two paths coincident when pressing.
             local points = {}
-            for _, p in
-                { { 0, 0 }, { 0.82, 0.48 }, { 0.51, 0.54 }, { 0.69, 0.88 }, { 0.52, 0.98 }, { 0.33, 0.63 }, {
+            local outline = if o.Style == "Feather"
+                then { { 0, 0 }, { 0.5, 0.15 }, { 0.85, 0.49 }, { 0.95, 0.93 }, { 0.52, 0.8 }, { 0.26, 0.55 }, {
+                    0,
+                    0,
+                }, {
+                    0.72,
+                    0.7,
+                } }
+                else { { 0, 0 }, { 0.82, 0.48 }, { 0.51, 0.54 }, { 0.69, 0.88 }, { 0.52, 0.98 }, { 0.33, 0.63 }, {
                     0.12,
                     0.87,
                 } }
-            do
+            for _, p in outline do
                 table.insert(points, Path2DControlPoint.new(unit(p[1], p[2])))
             end
             local function trace(tint, width, z)
-                local path =
-                    UI.create("Path2D", root, { Closed = true, Thickness = width, ZIndex = z, Visible = true })
+                local path = UI.create(
+                    "Path2D",
+                    root,
+                    { Closed = o.Style == "Arrow", Thickness = width, ZIndex = z, Visible = true }
+                )
                 path:SetControlPoints(points)
                 u.bind(path, "Color3", tint)
             end
             if border > 0 then trace(edge, t + border * 2, 1) end
             trace(ink, t, 2)
         else
-            if o.Style == "Ring" then
+            local function path(pts, closed)
+                local points = {}
+                for _, p in pts do
+                    table.insert(points, Path2DControlPoint.new(unit(0.5 + p[1], 0.5 + p[2])))
+                end
+                for z = if border > 0 then 1 else 2, 2 do
+                    local line = UI.create(
+                        "Path2D",
+                        root,
+                        { Closed = closed == true, Thickness = if z == 1 then t + 2 * border else t, ZIndex = z }
+                    )
+                    line:SetControlPoints(points)
+                    u.bind(line, "Color3", if z == 1 then edge else ink)
+                end
+            end
+            local style = o.Style
+            if style == "Diamond" then
+                path({ { 0, -0.46 }, { 0.36, 0 }, { 0, 0.46 }, { -0.36, 0 } }, true)
+            elseif style == "Focus" then
+                for _, x in { -1, 1 } do
+                    for _, y in { -1, 1 } do
+                        path({ { x * 0.21, y * 0.42 }, { x * 0.42, y * 0.42 }, { x * 0.42, y * 0.21 } })
+                    end
+                end
+            elseif style == "Compass" then
+                for _, s in { -1, 1 } do
+                    path({ { -0.15 * s, -0.08 * s }, { 0.27 * s, -0.46 * s }, { 0.15 * s, 0.08 * s } })
+                end
+            elseif style == "Spark" then
+                local pts = {}
+                for j = 0, 7 do
+                    local a = j * math.pi / 4
+                    local r = if j % 2 == 0 then 0.48 else 0.17
+                    table.insert(pts, { r * math.cos(a), r * math.sin(a) })
+                end
+                path(pts, true)
+            elseif style == "Chevron" then
+                for _, s in { -1, 1 } do
+                    path({ { s * 0.44, -0.24 }, { s * 0.18, 0 }, { s * 0.44, 0.24 } })
+                end
+            elseif style == "Prism" then
+                path({ { 0, -0.5 }, { 0.43, 0.28 }, { -0.43, 0.28 } }, true)
+                path({ { -0.43, 0.28 }, { 0, 0.48 }, { 0.43, 0.28 } })
+            elseif style == "Pulse" then
+                path({ { -0.5, 0 }, { -0.24, 0 }, { -0.1, -0.38 }, { 0.1, 0.38 }, { 0.22, 0 }, { 0.5, 0 } })
+            elseif style == "Orbit" then
+                for k = 0, 1 do
+                    local pts = {}
+                    for j = 0, 16 do
+                        local a = math.pi * (k + 0.12 + j * 0.046)
+                        table.insert(pts, { 0.41 * math.cos(a), 0.41 * math.sin(a) })
+                    end
+                    path(pts)
+                end
+                mark(0.414 * n, 0, t * 2, t * 2)
+                mark(-0.414 * n, 0, t * 2, t * 2)
+            elseif o.Style == "Ring" then
                 local function ring(tint, width, z)
                     local circle = UI.centered(u.box(root, nil, 999, px(n - width, n - width)))
                     circle.ZIndex = z
@@ -8380,7 +8461,7 @@ modules["Core.Cursor"] = function()
                     mark(0, dist, t, length)
                 end
             end
-            if o.Dot ~= false then
+            if o.Dot ~= false and style ~= "Pulse" then
                 local diameter = number(o.Dot, t + 1, 1, n / 2)
                 mark(0, 0, diameter, diameter)
             end
@@ -8392,11 +8473,75 @@ modules["Core.Cursor"] = function()
         return inputType ~= mouse.Touch and string.sub(inputType.Name, 1, 7) ~= "Gamepad"
     end
 
+    local function trail(scope, w, o, root)
+        if not o.Trail or o.Trail == "Off" then return end
+        local u = UI.new(scope, w.options)
+        local list = {}
+        local count = math.round(number(o.TrailLength, 14, 4, 36))
+        local life = number(o.TrailDuration, 0.26, 0.06, 1.2)
+        for i = 1, count do
+            local dot = scope:Give(u.box(w.screen, color(u, o.TrailColor, "Primary"), 999, px(1, 1)))
+            dot.AnchorPoint = UI.center
+            dot.ZIndex = 99999
+            dot.Interactable = false
+            dot.Visible = false
+            list[i] = { node = dot, age = life }
+        end
+        local last, index
+        local function clear()
+            last = nil
+            for _, v in list do
+                v.node.Visible = false
+                v.age = life
+            end
+        end
+        Motion.loop(scope, root, function(dt)
+            local pos = Vector2.new(root.Position.X.Offset, root.Position.Y.Offset)
+            local from = last or pos
+            local delta = pos - from
+            if delta.Magnitude > 1 and delta.Magnitude < 400 then
+                local steps = math.min(count, math.ceil(delta.Magnitude / 7))
+                for i = 1, steps do
+                    index = (index or 0) % count + 1
+                    local v = list[index]
+                    v.age = 0
+                    v.pos = from:Lerp(pos, (i - 1) / steps)
+                    v.angle = math.deg(math.atan2(delta.Y, delta.X))
+                    v.width = delta.Magnitude / steps + 2
+                end
+            end
+            last = pos
+            for j, v in list do
+                if v.age < life then
+                    local q = v.age / life
+                    local dot = v.node
+                    local size = (1 - q) * math.clamp(o.Size * 0.26, 3, 12)
+                    local offset = if o.Trail == "Fireflies"
+                        then Vector2.new(math.sin(j * 23) * q * 17, -q * 24)
+                        else Vector2.zero
+                    dot.Size = px(if o.Trail == "Ribbon" then v.width else size, size)
+                    dot.Position = px(v.pos.X + offset.X, v.pos.Y + offset.Y)
+                    dot.Rotation = v.angle
+                    dot.BackgroundTransparency = 0.24 + 0.76 * q
+                    v.age += dt
+                    dot.Visible = v.age < life
+                end
+            end
+        end)
+        scope:Connect(Motion.Changed, clear)
+        scope:Connect(root:GetPropertyChangedSignal("Visible"), clear)
+    end
     local function attach(scope, w, o, suspended)
         local root, press, image = draw(scope, w, o)
+
+        trail(scope, w, o, root)
         local focused, pointing = true, isPointer(Input:GetLastInputType())
         local saved
         local function release()
+            if o.Style == "System" then
+                root.Visible = false
+                return
+            end
             if owner ~= root then return end
             owner = nil
             Input.MouseIconEnabled = root:GetAttribute("NativeVisible")
@@ -8427,14 +8572,24 @@ modules["Core.Cursor"] = function()
             local delta = point - target.AbsolutePosition
             local size = target.AbsoluteSize
             if
-                (not o.Everywhere and (delta.X < 0 or delta.Y < 0 or delta.X >= size.X or delta.Y >= size.Y))
-                or not Motion.visible(target)
+                not o.Everywhere
+                and (
+                    delta.X < 0
+                    or delta.Y < 0
+                    or delta.X >= size.X
+                    or delta.Y >= size.Y
+                    or not Motion.visible(target)
+                )
             then
                 release()
                 return
             end
             local localPoint = point - w.screen.AbsolutePosition + o.Offset
             root.Position = px(math.round(localPoint.X), math.round(localPoint.Y))
+            if o.Style == "System" then
+                root.Visible = true
+                return
+            end
             if owner ~= root then
                 -- Hand over the native visibility flag intact when windows overlap.
                 if owner then
@@ -8463,7 +8618,7 @@ modules["Core.Cursor"] = function()
             if i.UserInputType == mouse.MouseButton1 and owner == root then press(o.PressScale) end
         end)
         scope:Connect(Input.InputEnded, function(i)
-            if i.UserInputType == mouse.MouseButton1 then press(1) end
+            if i.UserInputType == mouse.MouseButton1 and owner == root then press(1) end
         end)
         scope:Connect(Input.LastInputTypeChanged, function(kind)
             if kind ~= mouse.Keyboard then
@@ -8544,13 +8699,21 @@ modules["Core.Cursor"] = function()
             self.m:Remove("cursor")
             options = normalize(value)
             refresh = nil
-            if options.Style ~= "System" then
+            if options.Trail == nil then options.Trail = self.options.CursorTrail end
+            if options.Style ~= "System" or (options.Trail and options.Trail ~= "Off") then
                 local scope = self.m:Give(Maid.new(), "cursor")
                 refresh = attach(scope, self, options, function()
                     return suspended
                 end)
+                refresh()
             end
             return self
+        end
+        function w:SetCursorTrail(value)
+            self.options.CursorTrail = value
+            local nextOptions = table.clone(options)
+            nextOptions.Trail = value
+            return self:SetCursor(nextOptions)
         end
         function w:GetCursor()
             return options.Style, table.clone(options)
@@ -8975,6 +9138,447 @@ modules["Core.Effects"] = function()
     end
     return Effects
 end
+modules["Core.Environment"] = function()
+    -- Native Roblox environment effects. Never remove the game's original instances.
+    local Lighting = game:GetService("Lighting")
+    local Run = game:GetService("RunService")
+    local Maid = getModule("Core.Maid")
+    local UI = getModule("Core.UI")
+    local Motion = getModule("Core.Motion")
+    local hex = Color3.fromHex
+    local V = Vector3.new
+    local names = {
+        "Sunny",
+        "Midnight",
+        "Blood Moon",
+        "Winter",
+        "Meteor Shower",
+        "Sunrise",
+        "Golden Hour",
+        "Overcast",
+        "Morning Mist",
+        "Aurora",
+        "Desert",
+        "Fireflies",
+    }
+    -- hour, latitude, key light, exposure, ambient, sky bounce, air, extinction, cloud cover, cloud density, haze, grade, saturation, contrast
+    local scenes = {
+        Sunny = { 14.2, 32, 3.15, 0.06, "636773", "ADC0D5", "C5DDFD", "EEE0BE", 0.48, 0.61, 1.05, "FFFDF7", 0.09, 0.09 },
+        Midnight = { 0.25, 44, 1.75, 0.09, "535975", "8596BA", "879ED8", "29334F", 0.19, 0.42, 0.67, "E0EBFF", -0.075, 0.047 },
+        ["Blood Moon"] = { 20.1, 36, 1.95, 0.07, "614C61", "A37C82", "DA9A93", "6E4151", 0.27, 0.53, 1.22, "FFE4DF", 0.02, 0.054 },
+        Winter = { 10.3, 53, 2.1, 0.14, "7C899F", "C3D0E0", "D4EAFF", "9AAAC9", 0.74, 0.61, 2.35, "E3F2FF", -0.24, 0.06 },
+        ["Meteor Shower"] = { 1.5, 50, 1.74, 0.06, "575571", "8888AB", "9891DD", "262047", 0.08, 0.32, 0.52, "EEE9FF", 0.02, 0.047 },
+        Sunrise = { 6.45, 17, 2.72, 0.18, "786279", "CB9690", "FFD6C7", "AB8599", 0.34, 0.52, 1.63, "FFE5D9", 0.09, 0.09 },
+        ["Golden Hour"] = { 17.4, 28, 3.42, 0.04, "785B52", "E3B882", "FFDBA9", "DB8B53", 0.43, 0.59, 1.74, "FFE4BF", 0.15, 0.12 },
+        Overcast = { 12.5, 48, 1.54, 0.08, "757B80", "A0AAB5", "C3D1DD", "8393A9", 0.96, 0.86, 1.98, "EBF2FA", -0.28, 0.04 },
+        ["Morning Mist"] = { 7.8, 28, 2.23, 0.2, "73817E", "ABC0BD", "D1E3DD", "839C99", 0.56, 0.36, 3.5, "F1FFF4", -0.23, -0.04 },
+        Aurora = { 23.8, 56, 1.78, 0.08, "445969", "6D899F", "67ABA8", "29355B", 0.13, 0.37, 0.62, "E1FFF9", 0.05, 0.05 },
+        Desert = { 15.5, 19, 3.64, 0.01, "896754", "DAB381", "FFDAAF", "DC935E", 0.09, 0.4, 2.75, "FFE9C9", 0.02, 0.16 },
+        Fireflies = { 18.85, 21, 1.75, 0.11, "544A56", "7A7868", "B3B491", "453959", 0.4, 0.51, 1.65, "FFF2D6", 0.11, 0.1 },
+    }
+    local function part(scope)
+        return scope:Give(
+            UI.create(
+                "Part",
+                workspace,
+                {
+                    Name = "PolymorphWeather",
+                    Anchored = true,
+                    Transparency = 1,
+                    CanCollide = false,
+                    CanQuery = false,
+                    CanTouch = false,
+                    CastShadow = false,
+                    Size = V(1, 1, 1),
+                }
+            )
+        )
+    end
+    local function weather(scope, flies, amount)
+        local host = part(scope)
+        host.Size = if flies then V(70, 13, 70) else V(92, 1, 92)
+        local e = UI.create("ParticleEmitter", host, {
+            Texture = "rbxasset://textures/particles/sparkles_main.dds",
+            Color = ColorSequence.new(if flies then hex("FFF699") else hex("F7FBFF")),
+            LightEmission = if flies then 1 else 0.27,
+            LightInfluence = if flies then 0 else 0.22,
+            Lifetime = if flies then NumberRange.new(2, 5) else NumberRange.new(4.5, 7),
+            Speed = if flies then NumberRange.new(0.4, 1.5) else NumberRange.new(5, 9),
+            Size = NumberSequence.new(if flies then 0.24 else 0.18),
+            Rotation = NumberRange.new(0, 360),
+            RotSpeed = NumberRange.new(-85, 85),
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.18, 0.12),
+                NumberSequenceKeypoint.new(0.7, 0.19),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+            EmissionDirection = if flies then Enum.NormalId.Top else Enum.NormalId.Bottom,
+            SpreadAngle = Vector2.new(23, 23),
+            Acceleration = if flies then V(0.12, 0.12, 0) else V(0.74, -0.55, 0.26),
+            Rate = 0,
+        })
+        local time = 1
+        local params = RaycastParams.new()
+        params.RespectCanCollide = true
+        local function step(dt)
+            time += dt
+            local c = workspace.CurrentCamera
+            if not c or time < 0.1 then return end
+            time = 0
+            local pos = c.CFrame.Position
+            host.Position = pos + V(0, if flies then -1 else 28, 0)
+            local covered = workspace:Raycast(pos, V(0, 42, 0), params)
+            e.Rate = if covered or Motion.reduced then 0 else (if flies then 34 else 265) * amount
+        end
+        step(0)
+        scope:Connect(Run.Heartbeat, step)
+    end
+    local function curtains(scope, amount)
+        local host = part(scope)
+        local steps = 112
+        local strips = {}
+        for i = 0, steps - 1 do
+            local q = i / (steps - 1)
+            local a = UI.create("Attachment", host, {})
+            local b = UI.create("Attachment", host, {})
+            local beam = UI.create(
+                "Beam",
+                host,
+                {
+                    Attachment0 = a,
+                    Attachment1 = b,
+                    FaceCamera = true,
+                    LightEmission = 1,
+                    LightInfluence = 0,
+                    Segments = 8,
+                    Width0 = 22,
+                    Width1 = 30,
+                    Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0, hex("54F1AD")),
+                        ColorSequenceKeypoint.new(0.42, hex("51CFAF")),
+                        ColorSequenceKeypoint.new(1, hex("A085EC")),
+                    }),
+                }
+            )
+            local strength = 0.235 * amount * math.sin(math.pi * q) ^ 0.7 * (0.82 + 0.18 * math.sin(i * 3.1))
+            beam.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.09, 1 - strength),
+                NumberSequenceKeypoint.new(0.22, 1 - strength * 0.69),
+                NumberSequenceKeypoint.new(0.58, 1 - strength * 0.25),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            strips[i + 1] = { a, b, (q - 0.5) * 2.24 }
+        end
+        local t, elapsed = 0, 1
+        scope:Connect(Run.RenderStepped, function(dt)
+            local c = workspace.CurrentCamera
+            if not c then return end
+            host.Position = c.CFrame.Position
+            elapsed += dt
+            if elapsed < 0.055 or (Motion.reduced and t > 0) then return end
+            t += elapsed
+            elapsed = 0
+            for i, v in strips do
+                local angle = v[3]
+                local h = 121 + 26 * math.sin(angle * 5 + t * 0.35) + 9 * math.cos(angle * 11 - t * 0.29)
+                local distance = 304 + 45 * math.sin(angle * 6 + t * 0.24)
+                local pos = V(math.sin(angle) * distance, h, -math.cos(angle) * distance)
+                v[1].Position = pos
+                v[2].Position = pos
+                    + V(
+                        16 * math.cos(angle + t * 0.18),
+                        92 + 38 * math.sin(angle * 8 + t * 0.46) + 10 * math.cos(i * 2),
+                        28
+                    )
+            end
+        end)
+    end
+    local function lights(scope, aurora, amount)
+        if aurora then return curtains(scope, amount) end
+        local host = part(scope)
+        local list = {}
+        local random = Random.new()
+        local function arc(col, width)
+            local a = UI.create("Attachment", host, {})
+            local b = UI.create("Attachment", host, {})
+            local beam = UI.create(
+                "Beam",
+                host,
+                {
+                    FaceCamera = true,
+                    Attachment0 = a,
+                    Attachment1 = b,
+                    Color = ColorSequence.new(col),
+                    LightEmission = 0.92,
+                    LightInfluence = 0,
+                    Width0 = width,
+                    Width1 = 0,
+                    Segments = 6,
+                    Enabled = false,
+                }
+            )
+            return { beam = beam, a = a, b = b, t = -random:NextNumber(0, 4) }
+        end
+        for i = 1, 5 do
+            list[i] = arc(hex("D2EAFF"), 1.2)
+        end
+        local t, elapsed = 0, 0
+        local function fade(x)
+            return NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1 - x),
+                NumberSequenceKeypoint.new(0.38, 1 - 0.75 * x),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+        end
+        scope:Connect(Run.RenderStepped, function(dt)
+            local c = workspace.CurrentCamera
+            if not c then return end
+            host.Position = c.CFrame.Position
+            if Motion.reduced then
+                for _, v in list do
+                    v.beam.Enabled = false
+                end
+                return
+            end
+            elapsed += dt
+            if elapsed < 0.016 then return end
+            dt = elapsed
+            elapsed = 0
+            if not Motion.reduced then
+                t += dt
+            end
+            for i, v in list do
+                v.t += dt
+                if v.t >= 0 and not v.start then
+                    local forward = c.CFrame.LookVector * V(1, 0, 1)
+                    if forward.Magnitude < 0.01 then forward = V(0, 0, -1) end
+                    local across = forward.Unit:Cross(Vector3.yAxis)
+                    v.start = forward.Unit * 340
+                        + across * random:NextNumber(-195, 135)
+                        + V(0, random:NextNumber(170, 335), 0)
+                    v.delta = across * random:NextNumber(110, 220) - V(0, 145, 0)
+                end
+                if v.t >= 0 then
+                    local q = math.min(1, v.t / 0.95)
+                    v.a.Position = v.start + v.delta * q
+                    v.b.Position = v.start + v.delta * math.max(0, q - 0.35)
+                    v.beam.Transparency = fade(amount * math.sin(q * math.pi))
+                    v.beam.Enabled = q < 1
+                    if q >= 1 then
+                        v.t = -random:NextNumber(0.6, 4.5)
+                        v.start = nil
+                    end
+                end
+            end
+        end)
+    end
+    local function lunarTexture(scope)
+        local n = 256
+        local image = game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(n, n) })
+        if not image then return false end
+        scope:Give(image)
+        local pixels = buffer.create(n * n * 4)
+        for y = 0, n - 1 do
+            for x = 0, n - 1 do
+                local u, v = (x - 127.5) / 126, (y - 127.5) / 126
+                local r = u * u + v * v
+                if r <= 1 then
+                    local z = math.sqrt(1 - r)
+                    local m = math.noise(u * 3, v * 3, 2)
+                        + 0.55 * math.noise(u * 9, v * 9, 8)
+                        + 0.22 * math.noise(u * 39, v * 39, 1)
+                    local shade = math.clamp(0.56 + 0.36 * z - 0.21 * u - 0.14 * v + 0.3 * m, 0.12, 1)
+                    local idx = 4 * (y * n + x)
+                    buffer.writeu8(pixels, idx, 255 * shade)
+                    buffer.writeu8(pixels, idx + 1, 95 * shade ^ 2)
+                    buffer.writeu8(pixels, idx + 2, 61 * shade ^ 3)
+                    buffer.writeu8(pixels, idx + 3, math.min(255, (1 - r) * 16000))
+                end
+            end
+        end
+        image:WritePixelsBuffer(Vector2.zero, image.Size, pixels)
+        return Content.fromObject(image)
+    end
+    local function redMoon(scope, sky, assign)
+        local host = part(scope)
+        local distance = 840
+        local size = distance * 2 * math.tan(math.rad(8))
+        local disc = UI.create(
+            "BillboardGui",
+            host,
+            { Name = "LunarDisc", Size = UDim2.fromScale(size, size), AlwaysOnTop = false, LightInfluence = 0, Brightness = 1.6 }
+        )
+        local face = UI.create("ImageLabel", disc, { Size = UI.full, BackgroundTransparency = 1 })
+        local ok, texture = pcall(lunarTexture, scope)
+        if ok and texture then
+            face.ImageContent = texture
+        else
+            face.Image = if sky.MoonTextureId ~= "" then sky.MoonTextureId else "rbxasset://sky/moon.jpg"
+            face.ImageColor3 = hex("FF5940")
+        end
+        assign(sky, { MoonAngularSize = 0 })
+        local function step()
+            local cam = workspace.CurrentCamera
+            if cam then host.Position = cam.CFrame.Position + Lighting:GetMoonDirection() * distance end
+        end
+        step()
+        scope:Connect(Run.RenderStepped, step)
+    end
+    local active
+    local function apply(w, name, intensity)
+        if name ~= "Off" and not scenes[name] then return false, "Unknown environment" end
+        if active and (active == w or name ~= "Off") then
+            local old = active
+            active = nil
+            old.m:Remove("environment")
+            old.Shader = "Off"
+        end
+        if name == "Off" then return true end
+        local scope = w.m:Give(Maid.new(), "environment")
+        local saved = {}
+        active = w
+        scope:Give(function()
+            if active == w then active = nil end
+            for i = #saved, 1, -1 do
+                local entry = saved[i]
+                pcall(function()
+                    if entry[1][entry[2]] == entry[4] then entry[1][entry[2]] = entry[3] end
+                end)
+            end
+        end)
+        local function assign(target, props)
+            for key, value in props do
+                local prev = target[key]
+                target[key] = value
+                table.insert(saved, { target, key, prev, target[key] })
+            end
+        end
+        local function effect(class, parent, props)
+            local item = parent:FindFirstChildOfClass(class)
+            if item then
+                assign(item, props)
+            else
+                item = scope:Give(UI.create(class, parent, props))
+            end
+            return item
+        end
+        local p = scenes[name]
+        local amount = math.clamp(tonumber(intensity) or 1, 0, 1)
+        local night = p[1] < 5 or p[1] > 18.5
+        local function setup()
+            assign(
+                Lighting,
+                {
+                    ClockTime = p[1],
+                    GeographicLatitude = p[2],
+                    GlobalShadows = true,
+                    EnvironmentDiffuseScale = 0.64,
+                    EnvironmentSpecularScale = 0.73,
+                    ShadowSoftness = if p[9] > 0.65 then 0.62 else 0.21,
+                    Brightness = p[3],
+                    ExposureCompensation = p[4],
+                    Ambient = hex(p[5]),
+                    OutdoorAmbient = hex(p[6]),
+                }
+            )
+            local sky = effect(
+                "Sky",
+                Lighting,
+                {
+                    CelestialBodiesShown = true,
+                    StarCount = if night then 5000 else 1600,
+                    SunAngularSize = if night then 10 else 13,
+                    MoonAngularSize = if name == "Blood Moon" then 24 else 12,
+                }
+            )
+            if name == "Blood Moon" then redMoon(scope, sky, assign) end
+            effect(
+                "Clouds",
+                workspace.Terrain,
+                { Enabled = true, Cover = p[9], Density = p[10], Color = hex(p[7]):Lerp(Color3.new(1, 1, 1), 0.61) }
+            )
+            effect(
+                "Atmosphere",
+                Lighting,
+                {
+                    Color = hex(p[7]),
+                    Decay = hex(p[8]),
+                    Density = if name == "Morning Mist" then 0.45 elseif night then 0.19 else 0.283,
+                    Offset = if night then 0.1 else 0.18,
+                    Haze = p[11],
+                    Glare = if night then 0.12 else 0.32,
+                }
+            )
+            scope:Give(
+                UI.create(
+                    "ColorCorrectionEffect",
+                    Lighting,
+                    {
+                        Name = "PolymorphGrade",
+                        Brightness = if night then 0.032 * amount else 0,
+                        TintColor = Color3.new(1, 1, 1):Lerp(hex(p[12]), amount),
+                        Saturation = p[13] * amount,
+                        Contrast = p[14] * amount,
+                    }
+                )
+            )
+            scope:Give(
+                UI.create(
+                    "BloomEffect",
+                    Lighting,
+                    {
+                        Name = "PolymorphBloom",
+                        Threshold = if night then 1.24 else 1.85,
+                        Size = 23,
+                        Intensity = amount * (if night then 0.24 else 0.13),
+                    }
+                )
+            )
+            if not night then
+                scope:Give(
+                    UI.create(
+                        "SunRaysEffect",
+                        Lighting,
+                        { Name = "PolymorphRays", Intensity = 0.085 * amount * (1 - p[9]), Spread = 0.77 }
+                    )
+                )
+            end
+            if name == "Winter" or name == "Fireflies" then
+                weather(scope, name == "Fireflies", amount)
+            elseif name == "Meteor Shower" or name == "Aurora" then
+                lights(scope, name == "Aurora", amount)
+            end
+        end
+        local ok, err = pcall(setup)
+        if not ok then
+            w.m:Remove("environment")
+            return false, tostring(err)
+        end
+        w.Shader = name
+        return true
+    end
+    local previews = {}
+    for name, p in scenes do
+        previews[name] = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, hex(p[5])),
+            ColorSequenceKeypoint.new(0.6, hex(p[7])),
+            ColorSequenceKeypoint.new(1, hex(p[12])),
+        })
+    end
+    return {
+        Previews = table.freeze(previews),
+        Names = table.freeze(names),
+        install = function(w)
+            w.Shader = "Off"
+            function w:SetShader(name, intensity)
+                if self.dead then return false, "Window closed" end
+                return apply(self, name or "Off", intensity)
+            end
+        end,
+    }
+end
 modules["Core.Eyedropper"] = function()
     --!optimize 2
     local Input = game:GetService("UserInputService")
@@ -9140,6 +9744,110 @@ modules["Core.Eyedropper"] = function()
         return scope
     end
     return Picker
+end
+modules["Core.Header"] = function()
+    local UI = getModule("Core.UI")
+    local Maid = getModule("Core.Maid")
+    local Catalog = getModule("Core.Catalog")
+    local px, d = UI.px, UI.d
+    return function(w, head, cap, drag)
+        local o = w.options
+        local holder = w.u.box(head, nil, nil, px(0, 36), nil, "ScrollingFrame")
+        holder.Name = "HeaderActions"
+        holder.ScrollingDirection = Enum.ScrollingDirection.X
+        holder.ScrollBarThickness = 2
+        holder.BorderSizePixel = 0
+        holder.ZIndex = 4
+        local width = 0
+        local function arrange()
+            local mobile = w.mobile
+            cap.Visible = not mobile and o.ShowShortcut ~= false
+            local right = if cap.Visible then 194 else 78
+            local room = math.max(40, head.AbsoluteSize.X / UI.scale(head) - right - 158)
+            local span = math.min(width, room)
+            holder.Size = px(span, 36)
+            holder.Position = d(1, -right - span, 0.5, -18)
+            holder.Visible = width > 0
+            local reserve = math.ceil(right + span + 12)
+            head:SetAttribute("Reserve", reserve)
+            drag.Size = d(1, -reserve - 44, 1, 0)
+            w.pageTitle.Size = d(1, -reserve - 50, 0, 24)
+            w.crumb.Size = d(1, -reserve - 50, 0, 18)
+        end
+        w.m:Connect(head:GetPropertyChangedSignal("AbsoluteSize"), arrange)
+        function w:SetHeaderActions(actions)
+            self.quick = nil
+            local m = self.m:Give(Maid.new(), "actions")
+            local u = UI.new(m, o)
+            width = 0
+            local function slot(n)
+                local frame = m:Give(u.box(holder, nil, nil, px(n, 32), px(width, 2)))
+                width += n + 7
+                return frame
+            end
+            for _, action in actions or {} do
+                local n = math.clamp(action.Width or (if action.Title then 106 else 32), 24, 360)
+                local host = slot(n)
+                if action.Build then
+                    local result = action.Build(host, self, m)
+                    if result and result ~= host then m:Give(result) end
+                elseif action.Items then
+                    local control = m:Give(
+                        Catalog.SplitButton().new(
+                            host,
+                            {
+                                Title = action.Title,
+                                Size = UI.full,
+                                Radius = 10,
+                                Color = action.Color or "Tonal",
+                                Callback = action.Callback,
+                                Items = action.Items,
+                                Header = true,
+                            }
+                        )
+                    )
+                    if action.QuickSave then self.quick = control end
+                else
+                    local b, label = u.button(
+                        host,
+                        action.Title or "",
+                        action.Color or "High",
+                        "Text",
+                        10,
+                        UI.full,
+                        nil,
+                        function()
+                            if action.Callback then action.Callback(self) end
+                        end
+                    )
+                    if action.Icon then
+                        u.icon(b, action.Icon, px(8, 8), 16, "Primary")
+                        label.Position = px(22, 0)
+                        label.Size = d(1, -24, 1, 0)
+                    end
+                end
+            end
+            width = math.max(0, width - 7)
+            holder.CanvasSize = px(width, 0)
+            holder.CanvasPosition = Vector2.zero
+            arrange()
+        end
+        local list = table.clone(o.HeaderActions or {})
+        if o.QuickSave then
+            table.insert(
+                list,
+                {
+                    QuickSave = true,
+                    Title = o.QuickSaveTitle or "Save",
+                    Width = 96,
+                    Callback = o.QuickSave,
+                    Items = o.QuickActions or {},
+                }
+            )
+        end
+        w:SetHeaderActions(list)
+        return arrange
+    end
 end
 modules["Core.HolidayDate"] = function()
     local calendar = {
@@ -10205,10 +10913,7 @@ modules["Core.Ornaments"] = function()
                 -- TextBounds can be reported in physical or local pixels, depending on the scale.
                 left = math.max(left, label.Position.X.Offset + label.TextBounds.X / math.min(1, scale) + 14)
             end
-            local actions = if w.tag.Visible
-                then 456
-                elseif w.quick then (if w.mobile then 222 else 302)
-                else (if w.mobile then 84 else 172)
+            local actions = math.max(w.header:GetAttribute("Reserve") or 180, if w.tag.Visible then 462 else 0)
             local visible, factor, center = layout(width, left, actions)
             stage.Visible = visible and not w.scrim.Visible
             zoom.Scale = factor
@@ -10226,6 +10931,7 @@ modules["Core.Ornaments"] = function()
         do
             scope:Connect(pair[1]:GetPropertyChangedSignal(pair[2]), fit)
         end
+        scope:Connect(w.header:GetAttributeChangedSignal("Reserve"), fit)
         fit()
         local runners = {}
         local function dot(x, y, r, color, alpha, parent)
@@ -10397,6 +11103,92 @@ modules["Core.Ornaments"] = function()
                 end)
             end
         end
+        -- Clip embellishments to the frame. Only clicks inside this window release particles.
+        local trim = scope:Give(
+            UI.create(
+                "Frame",
+                layer,
+                {
+                    Name = "SeasonalDetails",
+                    Size = UI.full,
+                    ClipsDescendants = true,
+                    BackgroundTransparency = 1,
+                    Interactable = false,
+                }
+            )
+        )
+        local function ornament(parent, r, tint)
+            local v = sprite(0, 0, r, tint)
+            v.Parent = parent
+            return v
+        end
+        if not w.options.Tag then
+            local badge = scope:Give(ornament(w.rail, 21, second))
+            badge.Position = d(1, -23, 0, 28)
+            badge.Visible = w.sideWidth >= 176 and not w.options.Tag
+            table.insert(runners, function(t)
+                badge.Rotation = if name == "NewYear" or name == "SummerSolstice"
+                    then 14 * t
+                    else 10 * sin(t * 1.6)
+                badge.ImageTransparency = 0.1 + 0.12 * (1 + sin(2 * t))
+            end)
+        end
+        local rise = name == "Valentine" or night or name == "SummerSolstice"
+        for i = 1, 8 do
+            local side = i % 2
+            local v = ornament(trim, if i % 3 == 0 then 12 else 8, if i % 3 == 0 then second else first)
+            table.insert(runners, function(t)
+                local p = (i * 0.382 + t * (0.032 + i * 0.003)) % 1
+                v.Position =
+                    d(side, (1 - 2 * side) * (6 + 3 * sin(i + t)), 0.07 + 0.88 * (if rise then 1 - p else p), 0)
+                v.ImageTransparency = 1 - 0.55 * sin(p * pi) ^ 2
+                v.Rotation = if night then 22 * sin(t * 3 + i) else 42 * sin(i + t * 0.65)
+            end)
+        end
+        local motion = getModule("Core.Motion")
+        local petals = {}
+        for i = 1, 7 do
+            local v = ornament(trim, if i % 2 == 0 then 12 else 9, if i % 2 == 0 then second else first)
+            v.Visible = false
+            petals[i] = v
+        end
+        local burst, clock, origin = nil, 0, nil
+        scope:Connect(game:GetService("UserInputService").InputBegan, function(input)
+            if motion.reduced or not w.opened or not w.screen.Enabled then return end
+            if
+                input.UserInputType ~= Enum.UserInputType.MouseButton1
+                and input.UserInputType ~= Enum.UserInputType.Touch
+            then
+                return
+            end
+            local p = Vector2.new(input.Position.X, input.Position.Y) - w.Root.AbsolutePosition
+            if p.X < 0 or p.Y < 0 or p.X > w.Root.AbsoluteSize.X or p.Y > w.Root.AbsoluteSize.Y then return end
+            origin = p / UI.scale(w.Root)
+            burst = clock
+        end)
+        scope:Connect(motion.Changed, function()
+            burst = nil
+            for _, v in petals do
+                v.Visible = false
+            end
+        end)
+        table.insert(runners, function(t)
+            clock = t
+            if burst == nil then return end
+            local p = math.min(1, (t - burst) / 0.65)
+            local r = 7 + 32 * (1 - (1 - p) ^ 3)
+            for i, v in petals do
+                local angle = i * 2 * pi / 7
+                v.Visible = p < 1
+                v.Position = px(
+                    origin.X + cos(angle) * r,
+                    origin.Y + sin(angle) * r * 0.77 + (if rise then -40 * p else 22 * p * p - 12 * p)
+                )
+                v.Rotation = sin(angle) * p * 100
+                v.ImageTransparency = 0.15 + 0.85 * p * p
+            end
+            if p == 1 then burst = nil end
+        end)
         -- Small warm and cool highlights leave the reading area clear.
         for i = 1, if w.mobile then 6 else 12 do
             local edge = if i % 2 == 0 then 0 else 1
@@ -11823,7 +12615,7 @@ modules["Core.PrimitiveControls"] = function()
                 {
                     Title = "Preferences",
                     Trigger = "Open popover",
-                    Items = o.Items or { { Title = "Frame counter", Value = true }, {
+                    Items = o.Items or { { Title = "Show widget", Value = true }, {
                             Title = "Tooltips",
                             Value = true,
                         } },
@@ -11999,7 +12791,7 @@ modules["Core.PrimitiveEffects"] = function()
                 "Scroll fade",
                 "Theme toggler",
                 "Key binding",
-                "Frame counter",
+                "Show widget",
                 "Gradient text",
                 "Playlists",
                 "Tabs",
@@ -12419,7 +13211,16 @@ modules["Core.Shortcuts"] = function()
         end
         local function update()
             local key = w.shortcuts.Toggle
-            cap.Text = if key:listening() then "Press keys..." else key.value
+            cap.Text = if key:listening()
+                then "Press keys..."
+                else ({
+                    RightShift = "R Shift",
+                    LeftShift = "L Shift",
+                    KeypadMinus = "Num −",
+                    KeypadPlus = "Num +",
+                    RightControl = "R Ctrl",
+                    LeftControl = "L Ctrl",
+                })[key.value] or key.value
             cap.TextSize = if #cap.Text > 10 then 11 else 13
         end
         w.m:Connect(w.shortcuts.Toggle.Changed, update)
@@ -13032,6 +13833,107 @@ modules["Core.VirtualScroller"] = function()
     end
     return Scroller
 end
+modules["Core.Widgets"] = function()
+    local UI = getModule("Core.UI")
+    local Maid = getModule("Core.Maid")
+    local Motion = getModule("Core.Motion")
+    local Players = game:GetService("Players")
+    local player = Players.LocalPlayer
+    local px, d = UI.px, UI.d
+    return function(w, rail, telemetry)
+        local started = os.clock()
+        local o = w.options
+        local panel = w.u.box(rail, "Card", 14, d(1, -30, 0, 84), d(0, 15, 1, -102))
+        panel.Name = "SidebarWidget"
+        local function visibility()
+            panel.Visible = w.meterEnabled == true and w.widget ~= "Performance" and w.Root.Size.Y.Offset > 430
+            telemetry.Visible = w.meterEnabled == true and w.widget == "Performance" and w.Root.Size.Y.Offset > 430
+        end
+        local original = w.SetTelemetry
+        function w:SetTelemetry(on)
+            original(self, on)
+            visibility()
+        end
+        function w:SetWidget(name)
+            local scope = self.m:Give(Maid.new(), "widget")
+            self.widget = name
+            visibility()
+            if name == "Performance" then return end
+            local u = UI.new(scope, o)
+            local host = scope:Give(u.box(panel, nil, nil, UI.full))
+            local avatar = name == "Profile" or name == "Server"
+            local icon = u.box(host, "Tonal", 10, px(34, 34), px(11, 12))
+            if avatar then
+                local img = UI.create(
+                    "ImageLabel",
+                    icon,
+                    {
+                        Size = UI.full,
+                        BackgroundTransparency = 1,
+                        Image = if name == "Server"
+                            then "rbxthumb://type=GameIcon&id=" .. game.GameId .. "&w=150&h=150"
+                            else "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150",
+                    }
+                )
+                UI.create("UICorner", img, { CornerRadius = UDim.new(0, 10) })
+            else
+                u.icon(
+                    icon,
+                    if name == "Health"
+                        then "gravity:heart-fill"
+                        elseif name == "Clock" then "gravity:clock"
+                        else "gravity:display-pulse",
+                    px(8, 8),
+                    18,
+                    "Primary"
+                )
+            end
+            local title = u.text(host, name, d(1, -59, 0, 17), px(53, 10), "Sub", 12)
+            local value = u.text(host, "", d(1, -59, 0, 21), px(53, 26), "Text", 15, true)
+            local sub = u.text(host, "", d(1, -20, 0, 19), px(11, 51), "Sub", 13)
+            local track = u.box(host, "High", 3, d(1, -22, 0, 3), px(11, 73))
+            local bar = u.box(track, "Primary", 3, UI.full)
+            local function tick()
+                if scope.dead or not Motion.visible(panel) then return end
+                local ratio = 0
+                if name == "Server" then
+                    local n = #Players:GetPlayers()
+                    value.Text = n .. " / " .. Players.MaxPlayers
+                    sub.Text = math.round(player:GetNetworkPing() * 1000) .. " ms latency"
+                    ratio = n / math.max(1, Players.MaxPlayers)
+                elseif name == "Profile" then
+                    title.Text = "Profile"
+                    value.Text = player.DisplayName
+                    sub.Text = "@" .. player.Name
+                    track.Visible = false
+                elseif name == "Health" then
+                    local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                    value.Text = if h then math.ceil(h.Health) .. " HP" else "Respawn"
+                    ratio = if h then h.Health / math.max(1, h.MaxHealth) else 0
+                    sub.Text = if h then h:GetState().Name else "Waiting for player"
+                elseif name == "Clock" then
+                    value.Text = os.date("%H:%M:%S")
+                    sub.Text = os.date("%a, %d %b")
+                    ratio = tonumber(os.date("%S")) / 60
+                else
+                    local seconds = math.floor(os.clock() - started)
+                    value.Text = string.format("%02d:%02d:%02d", seconds // 3600, seconds // 60 % 60, seconds % 60)
+                    sub.Text = math.round(player:GetNetworkPing() * 1000) .. " ms latency"
+                    ratio = seconds % 60 / 60
+                end
+                bar.Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1)
+            end
+            Motion.watch(scope, panel, tick)
+            scope:Give(task.spawn(function()
+                while not scope.dead do
+                    tick()
+                    task.wait(if name == "Health" then 0.15 else 0.75)
+                end
+            end))
+        end
+        w:SetWidget(o.SidebarWidget or "Performance")
+    end
+end
 modules["Core.Window"] = function()
     --!optimize 2
     local Input = game:GetService("UserInputService")
@@ -13452,9 +14354,11 @@ modules["Core.Window"] = function()
         end)
         self.crumb = u.text(head, "", d(1, -450, 0, 18), px(18, 9), "Sub", 13)
         self.pageTitle = u.text(head, "", d(1, -450, 0, 24), px(18, 28), "Text", 18, true)
-        local cap = u.box(head, "High", 7, px(78, 24), d(1, -159, 0.5, -12), "TextButton")
-        u.stroke(cap)
+        local cap = u.box(head, "High", 10, px(108, 32), d(1, -186, 0.5, -16), "TextButton")
+        u.icon(cap, "gravity:keyboard", px(9, 8), 16, "Sub")
         local capText = u.label(cap, "", "Text", 13)
+        capText.Position = px(24, 0)
+        capText.Size = d(1, -28, 1, 0)
         u.iconButton(head, "minus", d(1, -70, 0.5, -13), 26, function()
             self:Close()
         end, "Sub", "High")
@@ -13475,33 +14379,16 @@ modules["Core.Window"] = function()
             })
         end, "Sub", "High")
         Panels.mount(self, u, m, head)
-        if o.QuickSave then
-            local quick = m:Give(
-                Catalog.SplitButton().new(
-                    head,
-                    {
-                        Title = "Quick Save",
-                        Size = px(117, 31),
-                        Radius = 10,
-                        Color = "High",
-                        Callback = o.QuickSave,
-                        Items = o.QuickActions,
-                    }
-                )
-            )
-            self.quick = quick
-            quick.Root.Position = d(1, -290, 0.5, -16)
-        end
         local telemetry = u.box(rail, "Card", 14, d(1, -34, 0, 84), d(0, 17, 1, -102))
-        local tag = u.box(head, "Mint", "Pill", px(68, 22), d(1, -442, 0.5, -11))
-        local range = u.box(head, "High", "Pill", px(66, 22), d(1, -368, 0.5, -11))
+        local tag = u.box(head, "Mint", "Pill", px(68, 22), d(1, -452, 0.5, -11))
+        local range = u.box(head, "High", "Pill", px(66, 22), d(1, -378, 0.5, -11))
         local state = u.label(range, "", "Mint", 12, true)
         range.Visible = o.Telemetry == true
         self.telemetry = telemetry
         self.tag = tag
         tag.Visible = o.Telemetry == true
         telemetry.Visible = tag.Visible
-        if o.Telemetry then
+        if o.Telemetry or o.SidebarWidget then
             u.stroke(telemetry)
             local status = u.text(telemetry, "", d(1, -16, 0, 21), px(12, 9), "Text", 15, true)
             local caption = u.text(telemetry, "", d(1, -18, 0, 18), px(12, 30), "Sub", 13)
@@ -13616,6 +14503,8 @@ modules["Core.Window"] = function()
                 math.clamp(pos.Y.Offset + delta.Y, -math.abs(bound.Y), math.abs(bound.Y))
             )
         end)
+        local arrange = getModule("Core.Header")(self, head, cap, drag)
+        getModule("Core.Widgets")(self, rail, telemetry)
         local function layout()
             local size = screen.AbsoluteSize
             local mobile = size.X < 800 or size.Y < 500 or (Input.TouchEnabled and not Input.MouseEnabled)
@@ -13628,20 +14517,18 @@ modules["Core.Window"] = function()
                 self:Collapse(self.layout == "Top" or mobile or o.SidebarCollapsed == true)
             end
             self:SetScale(o.Scale or 1.1)
-            cap.Visible = not mobile
-            if self.quick then self.quick.Root.Position = d(1, if mobile then -210 else -290, 0.5, -16) end
+            arrange()
             self.menu.Size = if mobile then px(42, 42) else px(30, 30)
             self.menu.Position = if mobile then px(4, 9) else px(8, 15)
-            drag.Size = d(1, if mobile then -265 else -360, 1, 0)
-            self.pageTitle.Size = d(1, if mobile then -268 elseif o.QuickSave then -355 else -215, 0, 24)
-            self.crumb.Size = d(1, self.pageTitle.Size.X.Offset, 0, 18)
             reopenScale.Scale = if mobile then math.clamp(baseScale, 0.72, 0.92) else 1
             if self.reopen.Root.Visible then
                 local p = self.reopen.Root.AbsolutePosition - screen.AbsolutePosition
                 self.reopen.Root.Position =
                     px(math.clamp(p.X, 0, math.max(0, size.X - 235)), math.clamp(p.Y, 0, math.max(0, size.Y - 44)))
             end
-            self:SetTelemetry(self.meterEnabled ~= false and (self.meterEnabled or o.Telemetry == true))
+            self:SetTelemetry(
+                self.meterEnabled ~= false and (self.meterEnabled or o.Telemetry == true or o.SidebarWidget ~= nil)
+            )
             self:UpdatePanels()
             self:UpdateNavigation(true)
             frame.Position = UDim2.fromScale(0.5, 0.5)
@@ -13731,8 +14618,11 @@ modules["Init"] = function()
     local Host = getModule("Core.Host")
     local Holidays = getModule("Core.Holidays")
     local Cursor = getModule("Core.Cursor")
+    local Environment = getModule("Core.Environment")
     local Languages = getModule("Core.Languages")
     local Polymorph = {
+        ShaderColors = Environment.Previews,
+        Shaders = Environment.Names,
         Primitives = getModule("Core.PrimitiveCatalog"),
         Holidays = Holidays,
         Fonts = Languages.fonts,
@@ -13762,6 +14652,7 @@ modules["Init"] = function()
         window = Window.new(opts)
         Holidays.install(window)
         Cursor.install(window)
+        Environment.install(window)
         Languages.install(window)
         if opts.Background then window:SetBackground(opts.Background, opts.BackgroundOptions) end
         Persistence.install(window)
