@@ -37,7 +37,7 @@ See [animations and backgrounds](effects.md), [additional controls](extra-contro
 
 ## Values and interactions
 
-* Sliders accept `Wavy`, `Stepped`, `Range`, `CapsuleInset` or `Bipolar`. Pass a two-number array for a range. A slider also accepts `Value = { Min = 0, Max = 100, Default = 50 }`.
+* Sliders accept `Linear`, `Stepped`, `Range`, `CapsuleInset` or `Bipolar`. Pass a two-number array for a range. A slider also accepts `Value = { Min = 0, Max = 100, Default = 50 }`.
 * Use `Values` for dropdowns and `Items` for segmented controls. A menu item may specify `Title`, `Value`, `Icon`, `IconColor`, `Badge`, `Primary` and `Locked`. The selected value and chips keep their icons. With `Multi = true`, pass an array as the value.
 * A color picker callback receives a Color3 and transparency. The eyedropper hides the window, requests an in-game screenshot and reads pixels in an EditableImage. The lens magnifies up to 13 × 13 pixels. Escape or right click cancels. Capture and image conversion require client support. A capture failure restores the window. Pass an existing EditableImage to `picker:Pick(image)` or supply `ImageSource` when capture is unavailable.
 * FileDropzone accepts pasted JSON, `Browse` returning text and a name, or a `Dropped` signal from the host. A standard Roblox client has no desktop drag-and-drop bridge.

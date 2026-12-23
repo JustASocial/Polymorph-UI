@@ -26,7 +26,7 @@ Pick a preset in **Interface** or edit a color in **Colors**. Both select the Cu
 | `Layout = "Top"` | Scrollable horizontal tabs with previous and next arrows. The menu opens search. |
 | `Columns = 2` on a tab | Two independent stacks. Phone scaling preserves both columns. A pane narrower than 625 logical pixels uses one stack. |
 | `Cursor = "Arrow"`, `"Ring"` or `"Crosshair"` | Draw the pointer across the game viewport. `"System"` restores the native pointer. |
-| `UnlockCursorWhenOpen = true` | Free the pointer while the window is open. The example saves this setting with the profile. |
+| `UnlockCursorWhenOpen = false` | Respect the game’s mouse lock. Set this to true to release it while the window is open. The example saves this setting with the profile. |
 | `Font` | A name from `UI.Fonts`, or the corresponding Enum.Font item. The list comes from the current client and excludes Unknown. |
 | `Background` | A named effect from [Backgrounds](effects.md). Use `window:SetBackground("None")` to remove it. |
 
@@ -34,7 +34,7 @@ Change the running window with `SetLayout`, `SetCursor`, `SetBackground` and `Se
 
 ### First-person games
 
-**Appearance → Text and pointer → Unlock cursor while open** is enabled by default. Holding the right mouse button lets the game handle camera movement. Releasing it frees the pointer again. Minimizing or unloading the last open window releases the override. The setting pauses on focus loss, in the Roblox menu and when switching to touch or a gamepad.
+**Appearance → Text and pointer → Unlock cursor while open** is off by default. While the game holds the mouse, the custom cursor and trail are hidden. Holding the right mouse button lets the game handle camera movement. Releasing it frees the pointer again. Minimizing or unloading the last open window releases the override. The setting pauses on focus loss, in the Roblox menu and when switching to touch or a gamepad.
 
 Call `window:SetUnlockCursorWhenOpen(false)` to disable the override at runtime. It changes Roblox mouse behavior and visibility only. Games with independent camera controls can still process mouse movement.
 
@@ -75,7 +75,7 @@ Choose **Interface → Sidebar widget** or use `SidebarWidget` and `SetWidget`. 
 
 ![Lighting presets and the server widget in Roblox](shaders.png)
 
-Choose one preset at a time. **Restore game lighting** clears it. These are local Roblox lighting, atmosphere, cloud, particle and post-processing effects. The example starts with game lighting on every launch. The grading slider adjusts color correction, bloom, sun rays and weather strength. It leaves the time of day unchanged.
+Choose one of 16 presets at a time. Light Snow, Winter and Blizzard increase snowfall and wind. Outdoor snow leaves temporary patches and footprints. Rain adds splashes. Embers adds rising sparks. These effects use a bounded pool and clear when switched off. **Restore game lighting** clears it. These are local Roblox lighting, atmosphere, cloud, particle and post-processing effects. The example starts with game lighting on every launch. The grading slider adjusts color correction, bloom, sun rays and weather strength. It leaves the time of day unchanged.
 
 Use `SetShader(name, intensity)` with a name from `Polymorph.Shaders` and a strength from 0 to 1. `SetShader("Off")` and unloading the window release the effects. Restoration preserves properties changed by the game during the preview. Dynamic day cycles can override a preset. Graphics quality and the existing sky affect the result. Look north (negative Z) for Aurora and up for Meteor Shower. Reduced motion pauses the storm, fireflies and meteors.
 

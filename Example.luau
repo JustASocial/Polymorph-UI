@@ -260,7 +260,7 @@ window = Polymorph:CreateWindow({
                 ["Using the library"] = "Работа с библиотекой",
                 ["Verify"] = "Проверить",
                 ["Volume"] = "Громкость",
-                ["Wavy slider"] = "Волнистая шкала",
+                ["Slider response"] = "Отклик шкалы",
                 ["Window"] = "Окно",
                 ["Window background"] = "Фон окна",
                 ["Window position"] = "Положение окна",
@@ -298,49 +298,51 @@ window = Polymorph:CreateWindow({
         -- English labels eligible for opt-in translation.
         return {
             "Accent color",
-            "Accordion",
             "Active navigation item",
             "Active profile",
             "Add",
             "Add a tag",
-            "Animate the scale control",
             "Animate the title bar",
             "Animation speed",
             "Appearance",
             "Appearance   /   Entire window",
             "Applies to the default theme",
+            "Apply ",
             "Apply language",
-            "Available",
+            "Avatar",
             "Avatar headshot",
             "Background",
             "Background and text",
+            "Background intensity",
+            "Background speed offset",
             "Backgrounds",
             "Browse icon packs",
-            "Brushes",
+            "Button hover",
             "Buttons and switches",
             "Cancel",
             "Card background",
+            "Center window",
             "Changing a shortcut",
             "Check structure",
-            "Checkbox",
-            "Choose color",
             "Choose widget",
             "Clear",
+            "Clear notes",
+            "Clear pinned tab",
             "Click a key, then press the new combination. Escape cancels. Backspace clears the binding. Drag the minimized button to move it.",
+            "Click effect",
             "Click the key to change",
             "Close",
-            "Collapsible",
             "Color presets",
             "Colors",
-            "Combobox",
             "Confirm",
             "Confirm selection",
             "Connect",
+            "Content columns",
             "Controls   /   ",
             "Copy",
+            "Copy notes",
             "Copy profile JSON",
             "Copy project URL",
-            "Counter value",
             "Create playlist",
             "Ctrl + K",
             "Current layout",
@@ -348,28 +350,30 @@ window = Polymorph:CreateWindow({
             "Cursor trail",
             "Custom",
             "Default",
+            "Default button style",
             "Delete",
             "Delete profile?",
+            "Disable click effects",
             "Display below the side tabs",
             "Done",
             "Drag the point",
-            "Drag to bend the curve",
             "Drag to rotate",
             "Edit",
             "Elapsed time",
+            "Enable ripple clicks",
             "English and Russian work offline. For other codes, Google receives only preset labels.",
-            "Enter POLY",
             "Esc to cancel  ·  Backspace to clear",
             "Exporting",
-            "Filter options below",
-            "Flip button",
+            "Filter sidebar",
             "Follow the calendar",
             "Font",
             "Frame rate",
+            "Frame target",
             "Full avatar",
             "Go back",
             "Got it",
             "Grading and effects",
+            "Header actions",
             "Help",
             "Hide window",
             "Hold",
@@ -379,12 +383,10 @@ window = Polymorph:CreateWindow({
             "How saving works",
             "Import JSON",
             "In game",
-            "Independent selection",
             "Intensity",
             "Interface",
             "Interface events",
             "Keep fades and disable movement",
-            "Keep selection",
             "Keyboard shortcuts",
             "Language",
             "Language code",
@@ -393,41 +395,38 @@ window = Polymorph:CreateWindow({
             "Library   /   Music",
             "Like",
             "Liked",
-            "Liquid button",
             "Load",
             "Loading...",
-            "Locked",
             "Log my changes",
             "Log the current labels",
-            "Masked field",
+            "Marketplace",
             "Measure profile size",
             "Minimize window",
             "Mint",
-            "Multiple choices",
+            "Motion speed",
             "Music",
-            "Name",
             "Navigation",
             "New",
             "New name",
             "New playlist",
             "Next",
             "Next background",
+            "Next title effect",
             "No matches",
-            "No search results",
             "Note revisions",
-            "Notes",
-            "Notification hotkey",
-            "Notifications",
-            "Numeric input",
+            "Online players · ",
             "Only events from these controls",
             "Open",
             "Open search",
-            "Open window",
+            "Override the game’s mouse lock",
+            "Page titles",
+            "Page transition",
             "Paste a profile from the clipboard",
             "Pause",
             "Peach",
             "Pick a page from the sidebar.",
             "Pick from screen",
+            "Pin first tab",
             "Play",
             "Players in this session",
             "Playlist",
@@ -437,7 +436,6 @@ window = Polymorph:CreateWindow({
             "Press keys...",
             "Preview transition",
             "Previous",
-            "Primary",
             "Profile copied",
             "Profile name",
             "Profile saved",
@@ -445,48 +443,54 @@ window = Polymorph:CreateWindow({
             "Profiles",
             "Quick Save",
             "Random accent",
-            "Rating",
             "Read JSON",
-            "Read only",
             "Record",
             "Recorded actions",
             "Redo",
             "Reduce motion",
-            "Release the mouse in FPS games",
             "Remove background",
             "Rename",
             "Reorder the checklist",
-            "Replay counters",
+            "Replay current title",
             "Reset",
             "Reset background",
             "Reset preferences",
+            "Reset scrolling",
             "Restore English",
+            "Restore animation speed",
             "Restore default colors",
+            "Restore default hover",
             "Restore default shortcuts",
             "Restore game lighting",
+            "Restore original styles",
             "Restore saved",
-            "Restore tags",
             "Retry",
             "RightShift",
-            "Ripple button",
+            "Roblox   /   Avatar",
             "Roblox video",
             "Save",
             "Save active profile",
             "Save as",
-            "Save profile",
+            "Save current profile",
+            "Save the current profile?",
             "Saved profiles",
+            "Scroll sidebar to top",
             "Search",
             "Search music",
             "Search pages",
+            "Search tabs",
             "Search tabs and settings",
             "Search...",
             "Select",
             "Select a saved profile",
-            "Select a section title to collapse its contents.",
             "Select a value",
             "Select...",
             "Selection",
+            "Server capacity",
+            "Session note shortcut",
+            "Session notes",
             "Settings",
+            "Settings   /   ",
             "Settings   /   Appearance",
             "Settings   /   Colors",
             "Settings   /   Motion",
@@ -494,57 +498,63 @@ window = Polymorph:CreateWindow({
             "Settings   /   Workspace",
             "Shaders",
             "Shortcuts",
-            "Show a notification after confirming.",
             "Show current shortcut",
+            "Show current theme",
             "Show hints on hover",
-            "Show loading skeleton",
             "Show notification",
             "Show or hide the window",
+            "Show server status",
             "Show session HUD",
+            "Show sidebar widget",
             "Show snackbar",
             "Show widget",
             "Sidebar widget",
             "Sky",
             "Slider track",
             "Speed",
-            "Status",
             "Surfaces",
-            "Switch",
             "Switching tabs",
-            "Tab group",
             "Ten-second timer",
             "Text and pointer",
             "Theme",
             "Today",
             "Toggle",
+            "Toggle reduced motion",
+            "Toggle sidebar",
             "Tools",
             "Tools   /   ",
             "Tooltips",
             "Transfer settings",
             "Transitions",
-            "Try a different search term.",
+            "Type RESET to restore default colors",
             "Type a label and press Enter",
-            "Type sample text",
             "Undo",
             "Unload",
             "Unlock cursor while open",
+            "Use ",
             "Use custom colors",
-            "Using the library",
+            "Use liquid hover",
+            "Use plain text",
+            "Use the keys below to control this window.",
             "Verify",
             "Volume",
-            "Wavy slider",
             "Widget wheel",
             "Window",
+            "Window accent",
             "Window colors",
+            "Window motion",
             "Window position",
             "Window scale",
+            "Window scroll style",
             "Window settings",
             "World   /   Lighting",
+            "Write a note",
         }
     end)(),
     Theme = "Default",
     AutoHolidays = true,
-    UnlockCursorWhenOpen = true,
+    KeepCurrentTab = true,
+    UnlockCursorWhenOpen = false,
     Layout = "Side",
     Cursor = "System",
     Title = "Polymorph UI",
@@ -633,7 +643,7 @@ local scale = layout:Slider({
     Step = 5,
     Value = 110,
     Suffix = "%",
-    Variant = "Wavy",
+    Variant = "Linear",
     Flag = "scale",
     Tooltip = "Scale all controls and text",
     Callback = function(v)
@@ -849,20 +859,20 @@ transitions:FlipButton({
         hint("Animation preview", "Adjust the speed or enable reduced motion, then open this dialog again.")
     end,
 })
-local wave = motion:Card({ Column = 2, Title = "Slider track", Height = 163, Icon = "gravity:display-pulse" })
-local ribbon = wave:Toggle({
-    Title = "Wavy slider",
-    Desc = "Animate the scale control",
-    Compact = true,
-    Value = true,
-    Flag = "wave",
+local timing = motion:Card({ Column = 2, Title = "Window motion", Height = 170, Icon = "gravity:display-pulse" })
+timing:Button({
+    Title = "Toggle reduced motion",
+    Callback = function()
+        reduced:Set(not reduced:Get())
+    end,
 })
-local sample = wave:Progress({ Value = 65, Max = 100, Variant = "Wavy", Thickness = 7 })
-local function setWave(on)
-    if scale.control then scale.control:SetWaveEnabled(on) end
-    if sample.control then sample.control:SetWaveEnabled(on) end
-end
-ribbon.Changed:Connect(setWave)
+timing:Button({
+    Title = "Restore animation speed",
+    Variant = "Tonal",
+    Callback = function()
+        speed:Set(100)
+    end,
+})
 personal = (function()
     --!optimize 2
     return function(w, UI)
@@ -870,7 +880,7 @@ personal = (function()
             w:Tab({ Title = "Appearance", Path = "Settings   /   Appearance", Icon = "gravity:palette", Columns = 2 })
         local style = tab:Card({ Title = "Navigation", Icon = "gravity:layout-cells", Height = 111 })
         local layout = style:SegmentedControl({
-            Items = { "Side", "Top" },
+            Items = { "Side", "Top", "Bottom" },
             Value = w.layout,
             Height = 50,
             Flag = "tabPosition",
@@ -1044,11 +1054,11 @@ personal = (function()
         })
         local unlock = typeface:Toggle({
             Title = "Unlock cursor while open",
-            Desc = "Release the mouse in FPS games",
+            Desc = "Override the game’s mouse lock",
             Compact = true,
             Height = 55,
             Value = w.UnlockCursorWhenOpen,
-            Flag = "mouseOverride",
+            Flag = "fpsUnlockOptIn",
             Callback = function(v)
                 w:SetUnlockCursorWhenOpen(v)
             end,
@@ -1125,7 +1135,6 @@ local function sync()
     window:SetTooltips(tips:Get())
     dock.Options.Callback(dock:Get())
     Polymorph:SetMotion(reduced:Get(), 100 / speed:Get())
-    setWave(ribbon:Get())
     rebuild()
     personal.sync()
 end
@@ -1354,8 +1363,14 @@ help:Button({
         end
     end,
 })
-local shaders =
-    window:Tab({ Title = "Shaders", Path = "World   /   Lighting", Icon = "gravity:sun", Columns = 2, Save = false })
+local shaders = window:Tab({
+    Title = "Shaders",
+    Path = "World   /   Lighting",
+    Icon = "gravity:sun",
+    Columns = 2,
+    Gap = 7,
+    Save = false,
+})
 local grade
 local buttons = {}
 local function applyScene(name)
@@ -1369,9 +1384,9 @@ for i, name in Polymorph.Shaders do
     buttons[name] = shaders:Toggle({
         Title = name,
         Swatch = Polymorph.ShaderColors[name],
-        Column = if i <= 6 then 1 else 2,
+        Column = if i <= 8 then 1 else 2,
         Compact = true,
-        Height = 46,
+        Height = 39,
         Value = false,
         Callback = function(on)
             applyScene(if on then name else "Off")
@@ -1403,111 +1418,119 @@ grade = shaders:Slider({
         )
     end,
 })
+local avatar =
+    window:Tab({ Title = "Avatar", Icon = "gravity:person", Path = "Roblox   /   Avatar", Save = false })
+avatar:AvatarEditor({ Title = "Marketplace", Fit = true })
 local audio = window:Tab({ Title = "Music", Icon = "music", Path = "Library   /   Music" })
-local player = audio:MusicPlayer({ Title = "Music", Flag = "music", Value = "[]", Height = 425 })
+local player = audio:MusicPlayer({ Title = "Music", Flag = "music", Value = "[]", Height = 425, Fit = true })
 
 local buildEffects = (function()
     --!optimize 2
     return function(w, UI)
-        local function page(title, icon, path)
-            return w:Tab({
-                Title = title,
-                Icon = icon,
-                Path = path or "Controls   /   " .. title,
-                Columns = 2,
-                Gap = 10,
-                Save = false,
-            })
+        local flags = w.ConfigManager.flags
+        local function page(title, icon)
+            return w:Tab({ Title = title, Icon = icon, Path = "Settings   /   " .. title, Columns = 2, Gap = 12 })
         end
-        local function change(flag, v)
-            w.ConfigManager.flags[flag]:Set(v)
+        local function notify(title)
+            w:Notify({ Title = title, Snackbar = true })
         end
-        local function notice(value)
-            w:Notify({ Title = tostring(value), Snackbar = true })
+        local function change(name, value)
+            flags[name]:Set(value)
         end
-        local text = page("Typography", "gravity:brush", "Text   /   Tap a line to replay")
-        local words = {
-            Gradient = { "Gradient text", Colors = { "Primary", "Mint", "Coral", "Primary" } },
-            Highlight = { "Highlight text", Colors = { "Tonal", "High" } },
-            Morphing = { { "Morphing text", "One word at a time", "Smooth transitions" } },
-            Rolling = { "Rolling text" },
-            Rotating = { { "Rotating text", "Design", "Build", "Play" } },
-            Shimmering = { "Shimmering text" },
-            Sliding = { { "Sliding text", "Ready to go" } },
-            Splitting = { "Splitting text" },
-            Swapping = { { "Swapping text", "Create", "Explore" } },
-            Typing = { "Typing text" },
-        }
-        for i, name in UI.Primitives.Texts do
-            local key = name:gsub(" Text", "")
-            local spec = words[key]
-            text[key .. "Text"](
-                text,
-                {
-                    Title = name,
-                    Column = if i <= 5 then 1 else 2,
-                    Value = spec[1],
-                    TextSize = 24,
-                    Height = 64,
-                    Font = Enum.Font.BuilderSansBold,
-                    Colors = spec.Colors,
-                    ReplayOnClick = true,
-                    Interval = 2.2,
-                }
-            )
+        local bound = {}
+        local function setting(tab, option)
+            local h = tab:Dropdown(option)
+            table.insert(bound, h)
+            return h
         end
-        local numbers = page("Numbers", "gravity:display-pulse")
-        local counters = {}
-        local function label(tab, title, col)
-            tab:Paragraph({ Column = col, Title = "", Content = title, Height = 19, Compact = true })
+        local text = page("Typography", "gravity:brush")
+        local names = { "Off" }
+        for _, v in UI.Primitives.Texts do
+            table.insert(names, (v:gsub(" Text", "")))
+        end
+        local titles = setting(text, {
+            Title = "Page titles",
+            Values = names,
+            Flag = "titles",
+            Value = "Off",
+            Callback = function(v)
+                w:SetTitleEffect(v)
+            end,
+        })
+        text:Button({
+            Title = "Next title effect",
+            Callback = function()
+                titles:Set(names[(table.find(names, titles:Get()) or 1) % #names + 1])
+            end,
+        })
+        text:Button({
+            Title = "Replay current title",
+            Variant = "Tonal",
+            Callback = function()
+                w:SetTitleEffect(titles:Get())
+            end,
+        })
+        text:Button({
+            Title = "Use plain text",
+            Variant = "Text",
+            Callback = function()
+                titles:Set("Off")
+            end,
+        })
+        local counts = {}
+        local players = game:GetService("Players")
+        local function update()
+            local value = #players:GetPlayers()
+            for _, counter in counts do
+                counter:Set(value)
+            end
         end
         for _, name in UI.Primitives.Numbers do
-            label(numbers, name, 1)
             local key = name:gsub(" ", "")
+            text:Paragraph({ Title = "", Content = "Online players · " .. name, Height = 20, Compact = true, Column = 2 })
             table.insert(
-                counters,
-                numbers[key](
-                    numbers,
-                    { Title = name, Value = 1250, Height = 86, TextSize = 32, ReplayOnClick = true }
+                counts,
+                text[key](
+                    text,
+                    { Title = name, Column = 2, Value = #players:GetPlayers(), Height = 61, TextSize = 28, ReplayOnClick = true }
                 )
             )
         end
-        local function setCount(n)
-            for _, v in counters do
-                v:Set(n)
-            end
-        end
-        numbers:Slider({ Title = "Counter value", Min = 0, Max = 5000, Step = 1, Value = 1250, Column = 2, Callback = setCount })
-        numbers:RippleButton({
-            Column = 2,
-            Title = "Replay counters",
-            Callback = function()
-                for _, v in counters do
-                    v:Replay()
-                end
+        w.m:Connect(players.PlayerAdded, update)
+        w.m:Connect(players.PlayerRemoving, function()
+            task.defer(function()
+                if not w.dead then update() end
+            end)
+        end)
+        local buttons = page("Buttons", "gravity:layout-cells")
+        local hover = setting(buttons, {
+            Title = "Button hover",
+            Values = { "Off", "Shine", "Liquid", "Magnetic", "Tilt" },
+            Value = "Off",
+            Flag = "btnHover",
+            Callback = function(v)
+                w:SetHoverEffect(v)
             end,
         })
-        local buttons = page("Buttons", "gravity:layout-cells")
-        buttons:Button({ Title = "Save profile", Icon = "file", Callback = w.options.QuickSave })
         buttons:FlipButton({
-            Title = "Flip button",
-            Back = "Flipped",
+            Title = "Show current theme",
+            Back = "Theme",
             Variant = "Tonal",
             Callback = function()
-                notice("Flipped")
+                notify(w.ThemeName)
             end,
         })
         buttons:LiquidButton({
-            Title = "Liquid button",
+            Title = "Use liquid hover",
             Variant = "Elevated",
             Callback = function()
-                notice("Liquid button pressed")
+                hover:Set("Liquid")
             end,
         })
         buttons:RippleButton({
-            Title = "Ripple button",
+            Title = "Enable ripple clicks",
             Callback = function()
-                notice("Ripple button pressed")
+                change("pressFX", "Ripple")
             end,
         })
         buttons:CopyButton({
@@ -1515,90 +1538,261 @@ local buildEffects = (function()
             Variant = "Tonal",
             CopyValue = "https://github.com/JustASocial/Polymorph-UI",
         })
-        local options = {
-            ["Icon Button"] = {
-                Callback = function(on)
-                    change("fps", on)
-                end,
-            },
-            ["Theme Toggler Button"] = {
-                Callback = function(on)
-                    change("season", if on then "NewYear" else "Default")
-                end,
-            },
-            ["Theme Toggler"] = {
-                Callback = function(on)
-                    change("season", if on then "Valentine" else "Default")
-                end,
-            },
-            ["Alert Dialog"] = {
-                Callback = function(on)
-                    change("reduce", on)
-                end,
-            },
-            Popover = {
-                Callback = function(v)
-                    change("tips", v.Tooltips)
-                    change("fps", v["Show widget"])
-                end,
-            },
-            Questionnaire = {
-                Callback = function(v)
-                    change("tabPosition", v[1])
-                    change("pointer", v[2])
-                end,
-            },
-            Shine = {
-                Text = "Shine",
-                Callback = function()
-                    notice("Shine")
-                end,
-            },
-            Magnetic = {
-                Callback = function()
-                    notice("Magnetic button pressed")
-                end,
-            },
-            Particles = { Text = "Particles" },
-            ["GitHub Stars"] = { Repository = "imskyleen/animate-ui" },
-        }
-        local function add(tab, col, names)
-            for _, name in names do
-                local opts = options[name] or {}
-                opts.Title = name
-                opts.Column = col
-                opts.Primitive = name
-                label(tab, name, col)
-                tab:Primitive(opts)
+        setting(buttons, {
+            Title = "Default button style",
+            Column = 2,
+            Flag = "buttonStyle",
+            Values = { "Original", "Filled", "Tonal", "Elevated", "Outlined", "Text" },
+            Value = "Original",
+            Callback = function(v)
+                w.screen:SetAttribute("ButtonVariant", v)
+            end,
+        })
+        local function header(mode)
+            local actions = {}
+            if mode == "Music" then
+                for _, command in { "Play", "Pause" } do
+                    table.insert(actions, {
+                        Title = command,
+                        Width = 62,
+                        Callback = function()
+                            local h = w.names.Music.nodes[1]
+                            h[command](h)
+                        end,
+                    })
+                end
+            elseif mode == "Tools" then
+                table.insert(actions, {
+                    Icon = "gravity:keyboard",
+                    Callback = function()
+                        notify("Toggle window · " .. w:GetShortcut("Toggle"))
+                    end,
+                })
+                table.insert(actions, {
+                    Icon = "gravity:brush",
+                    Callback = function()
+                        change("season", if w.ThemeName == "NewYear" then "Default" else "NewYear")
+                    end,
+                })
             end
+            if mode ~= "Minimal" then
+                table.insert(
+                    actions,
+                    {
+                        Title = "Save",
+                        Width = 96,
+                        QuickSave = true,
+                        Callback = w.options.QuickSave,
+                        Items = w.options.QuickActions,
+                    }
+                )
+            end
+            w:SetHeaderActions(actions)
         end
-        add(buttons, 2, { "Icon Button", "Theme Toggler Button", "GitHub Stars Button" })
-        local effects = page("Entrances", "geist:sparkles")
-        add(effects, 1, { "Fade", "Slide", "Blur" })
-        add(effects, 2, { "Zoom", "Effect", "Auto Height" })
+        setting(
+            buttons,
+            {
+                Column = 2,
+                Title = "Header actions",
+                Flag = "toolbar",
+                Value = "Save",
+                Values = { "Save", "Tools", "Music", "Minimal" },
+                Callback = header,
+            }
+        )
+        buttons:Button({ Column = 2, Title = "Save current profile", Callback = w.options.QuickSave })
+        buttons:Button({
+            Column = 2,
+            Title = "Restore default hover",
+            Variant = "Tonal",
+            Callback = function()
+                hover:Set("Off")
+            end,
+        })
         local touch = page("Interaction", "gravity:magic-wand")
-        add(touch, 1, { "Click", "Spring", "Magnetic", "Particles" })
-        add(touch, 2, { "Cursor", "Highlight", "Shine", "Theme Toggler" })
-        local scrolling = page("Scroll & layout", "gravity:layers")
-        add(scrolling, 1, { "Scroll Progress", "Scroll Fade", "Motion Grid" })
-        add(scrolling, 2, { "Page Transition", "Pinned List", "Bottom Navigation" })
-        local menus = page("Menus", "gravity:layout-columns")
-        add(menus, 1, { "Menubar", "Navigation Menu", "Dropdown Menu", "Context Menu", "Popover" })
-        add(menus, 2, { "Sidebar", "Hover Card", "Preview Link Card", "Tooltip" })
-        local dialogs = page("Dialogs", "gravity:layout-cells")
-        add(dialogs, 1, { "Dialog", "Alert Dialog", "Drawer", "Sheet", "Toast" })
-        add(dialogs, 2, { "Questionnaire", "Tabs", "Toggle Group", "Toggle" })
-        local forms = page("Selection", "gravity:boxes-3")
-        forms:Accordion({ Title = "Accordion", Expanded = true }):Toggle({ Title = "Notifications", Value = true })
-        forms:Section({ Title = "Collapsible" }):Checkbox({ Title = "Keep selection" })
-        forms:Checkbox({ Title = "Checkbox", Value = true })
-        forms:Toggle({ Title = "Switch", Value = true })
-        forms:Dropdown({ Title = "Select", Values = { "Small", "Medium", "Large" }, Value = "Medium" })
-        forms:Combobox({ Title = "Combobox", Values = { "Gold", "Violet", "Mint" }, Value = { "Mint" } })
-        add(forms, 2, { "Radio Group", "Input OTP", "Pagination", "Progress" })
-        local images = page("Images", "gravity:layers")
-        add(images, 1, { "Image Zoom", "Avatar Group", "GitHub Stars" })
-        add(images, 2, { "Tilt", "Carousel" })
+        local press = setting(touch, {
+            Title = "Click effect",
+            Flag = "pressFX",
+            Values = { "Off", "Ripple", "Ring", "Crosshair", "Burst", "Particles" },
+            Value = "Off",
+            Callback = function(v)
+                w:SetClickEffect(v)
+            end,
+        })
+        for _, v in { "Ripple", "Ring", "Crosshair", "Burst", "Particles" } do
+            touch:Button({
+                Title = "Use " .. v:lower(),
+                Variant = "Tonal",
+                Callback = function()
+                    press:Set(v)
+                    UI.Effects.burst(w.Root, w.m, UDim2.fromScale(0.5, 0.5), v, "Primary")
+                end,
+            })
+        end
+        touch:Button({
+            Title = "Disable click effects",
+            Variant = "Text",
+            Callback = function()
+                press:Set("Off")
+            end,
+        })
+        setting(touch, {
+            Column = 2,
+            Title = "Slider track",
+            Values = { "Round", "Bold", "Square" },
+            Value = "Round",
+            Flag = "trackStyle",
+            Callback = function(v)
+                w:SetTrackStyle(v)
+            end,
+        })
+        local scale = touch:Slider({
+            Title = "Window scale",
+            Column = 2,
+            Min = 75,
+            Max = 125,
+            Value = flags.scale:Get(),
+            Step = 5,
+            Suffix = "%",
+            Callback = function(v)
+                change("scale", v)
+            end,
+        })
+        local speed = touch:Slider({
+            Title = "Animation speed",
+            Column = 2,
+            Min = 50,
+            Max = 175,
+            Value = flags.speed:Get(),
+            Step = 5,
+            Suffix = "%",
+            Callback = function(v)
+                change("speed", v)
+            end,
+        })
+        touch:Button({
+            Title = "Toggle reduced motion",
+            Variant = "Tonal",
+            Column = 2,
+            Callback = function()
+                change("reduce", not flags.reduce:Get())
+            end,
+        })
+        local layout = page("Scroll & layout", "gravity:layers")
+        local scroll = setting(layout, {
+            Title = "Window scroll style",
+            Values = { "Subtle", "Classic", "Progress", "Fade", "Fade + progress", "Hidden" },
+            Flag = "scrollStyle",
+            Value = "Subtle",
+            Callback = function(v)
+                w:SetScrollStyle(v)
+            end,
+        })
+        for _, name in { "Progress", "Fade", "Fade + progress" } do
+            layout:Button({
+                Title = "Apply " .. name:lower(),
+                Variant = "Tonal",
+                Callback = function()
+                    scroll:Set(name)
+                end,
+            })
+        end
+        layout:Button({
+            Title = "Scroll sidebar to top",
+            Callback = function()
+                w.nav.CanvasPosition = Vector2.zero
+            end,
+        })
+        layout:Button({
+            Title = "Reset scrolling",
+            Variant = "Text",
+            Callback = function()
+                scroll:Set("Subtle")
+            end,
+        })
+        setting(layout, {
+            Title = "Page transition",
+            Column = 2,
+            Values = { "Slide", "Lift", "Fade", "Zoom" },
+            Flag = "pageFX",
+            Value = "Slide",
+            Callback = function(v)
+                w:SetPageEffect(v)
+            end,
+        })
+        setting(layout, {
+            Title = "Content columns",
+            Column = 2,
+            Flag = "columnMode",
+            Value = "Adaptive",
+            Values = { "Adaptive", "Single" },
+            Callback = function(v)
+                w.SingleColumn = v == "Single"
+                w:UpdatePanels()
+            end,
+        })
+        local pinNames = { "None" }
+        local pin = setting(layout, {
+            Title = "Pin first tab",
+            Column = 2,
+            Flag = "pinTab",
+            Values = pinNames,
+            Value = "None",
+            Searchable = true,
+            Callback = function(v)
+                w:PinTab(v)
+            end,
+        })
+        local nav = layout:SegmentedControl({
+            Column = 2,
+            Items = { "Side", "Top", "Bottom" },
+            Value = w.layout,
+            Callback = function(v)
+                change("tabPosition", v)
+            end,
+        })
+        layout:Button({
+            Column = 2,
+            Title = "Toggle sidebar",
+            Variant = "Tonal",
+            Callback = function()
+                w:Collapse(not w.collapsed)
+            end,
+        })
+        layout:Button({
+            Column = 2,
+            Title = "Center window",
+            Callback = function()
+                change("dock", "Center")
+            end,
+        })
+        local function sync()
+            for _, h in bound do
+                h.Options.Callback(h:Get())
+            end
+            nav:Set(w.layout, true)
+            scale:Set(flags.scale:Get(), true)
+            speed:Set(flags.speed:Get(), true)
+        end
+        w.m:Connect(flags.scale.Changed, function(v)
+            scale:Set(v, true)
+        end)
+        w.m:Connect(flags.speed.Changed, function(v)
+            speed:Set(v, true)
+        end)
+        w.m:Connect(flags.tabPosition.Changed, function(v)
+            nav:Set(v, true)
+        end)
+        w.m:Connect(w.ConfigManager.Changed, function(action)
+            if action == "import" or action == "reset" then sync() end
+        end)
+        return function()
+            for _, tab in w.tabs do
+                table.insert(pinNames, tab.Title)
+            end
+            pin.Options.Values = pinNames
+            if pin.control then pin.control:Refresh(pinNames) end
+        end
     end
 end)()(window, Polymorph)
 local gallery = (function()
@@ -1622,53 +1816,58 @@ local gallery = (function()
                 Gap = 11,
             })
         end
+        local flags = window.ConfigManager.flags
+        local function use(flag)
+            return function(value)
+                flags[flag]:Set(value)
+            end
+        end
         local inputs = category("Inputs")
-        inputs:Input({ Title = "Profile name", Placeholder = "Name", MaxLength = 32, Prefix = "UI" })
-        inputs:PasswordInput({ Title = "Masked field", Placeholder = "Type sample text", Copy = false })
-        inputs:Error({
-            Title = "Numeric input",
-            Value = "sample",
-            Validate = function(v)
-                if not v:match("^%d+$") then return "Digits" end
+        local note = inputs:LuaTextarea({ Title = "Session notes", Value = "", Placeholder = "Write a note" })
+        inputs:Button({
+            Title = "Copy notes",
+            Callback = function()
+                local ok = Polymorph:Copy(note:Get())
+                report(if ok then "Copied" else "Clipboard unavailable")
             end,
         })
-        inputs:SegmentedKeyInput({ Groups = 3, Digits = 2 })
-        inputs:LuaTextarea({ Title = "Notes", Value = "local speed = 120" })
+        inputs:Button({
+            Title = "Clear notes",
+            Variant = "Tonal",
+            Callback = function()
+                note:Set("")
+            end,
+        })
+        inputs:Input({
+            Title = "Search tabs",
+            Placeholder = "Filter sidebar",
+            Callback = function(v)
+                window.search:Set(v)
+            end,
+        })
         inputs = inputs:Right()
-        inputs:SearchInput({
-            Placeholder = "Filter options below",
-            Callback = function(q)
-                if inputs.list then
-                    local filtered = {}
-                    for _, word in { "Lavender", "Peach", "Mint", "Sky" } do
-                        if word:find(q, 1, true) then table.insert(filtered, word) end
-                    end
-                    inputs.list:Refresh(filtered)
-                end
-            end,
-        })
-        inputs.list = inputs:Combobox({
-            Title = "Multiple choices",
-            Values = { "Lavender", "Peach", "Mint", "Sky" },
-            Value = { "Mint" },
-        })
         inputs:Dropdown({
-            Title = "Status",
-            Values = {
-                { Title = "Available", Icon = "check", Badge = "1.0x" },
-                { Title = "Locked", Icon = "lock", Locked = true, Badge = "VIP" },
-            },
+            Title = "Window position",
+            Values = { "Left", "Center", "Right" },
+            Value = flags.dock:Get(),
+            Callback = use("dock"),
         })
-        inputs:NumberStepper({ Value = 10, Min = 1, Max = 100 })
+        inputs:NumberStepper({
+            Title = "Window scale",
+            Value = flags.scale:Get(),
+            Min = 75,
+            Max = 125,
+            Step = 5,
+            Callback = use("scale"),
+        })
         inputs:Keybind({
-            Title = "Notification hotkey",
-            Value = "G",
-            OnPress = function(key)
-                report(key.Name)
+            Title = "Session note shortcut",
+            Value = "Unbound",
+            OnPress = function()
+                notice("Session notes", note:Get())
             end,
         })
-        inputs:Rating({ Title = "Rating", Value = 4 })
-        inputs:DateTimePicker({})
+
         inputs:FileDropzone({
             Title = "Read JSON",
             Hint = "Check structure",
@@ -1681,36 +1880,93 @@ local gallery = (function()
             end,
         })
         local sliders = category("Sliders")
-        sliders:Toggle({ Title = "Switch", Value = true })
-        sliders:Toggle({ Title = "Read only", Locked = true })
-        sliders:CardCheckbox({ Title = "Checkbox", Desc = "Independent selection" })
+        sliders:Toggle({ Title = "Show sidebar widget", Value = flags.fps:Get(), Callback = use("fps") })
+        sliders:CardCheckbox({
+            Title = "Tooltips",
+            Desc = "Show hints on hover",
+            Value = flags.tips:Get(),
+            Callback = use("tips"),
+        })
         local radio = {}
-        for _, v in { "First choice", "Second choice" } do
-            sliders:CardRadio({ Title = v, Group = radio, Value = #radio == 0 and v == "First choice" })
-        end
-        sliders = sliders:Right()
-        for _, s in
-            {
-                { "Wavy", "Wave", 65 },
-                { "Stepped", "Steps", 40 },
-                { "Range", "Range", { 20, 72 } },
-                { "CapsuleInset", "Numeric input", 62 },
-                { "Bipolar", "Center zero", -30 },
-            }
-        do
-            sliders:Slider({ Variant = s[1], Title = s[2], Value = s[3] })
-        end
-        sliders:BezierCurve({ Title = "Drag to bend the curve" })
-        local actions = category("Button styles")
-        for _, variant in { "Filled", "Tonal", "Elevated", "Outlined", "Text", "Destructive" } do
-            actions:Button({
-                Title = variant,
-                Variant = variant,
-                Callback = function()
-                    report(variant)
+        for _, v in { "Round", "Bold", "Square" } do
+            sliders:CardRadio({
+                Title = v .. " track",
+                Group = radio,
+                Value = flags.trackStyle:Get() == v,
+                Callback = function(on)
+                    if on then flags.trackStyle:Set(v) end
                 end,
             })
         end
+        sliders = sliders:Right()
+        sliders:Slider({
+            Title = "Window scale",
+            Value = flags.scale:Get(),
+            Min = 75,
+            Max = 125,
+            Step = 5,
+            Suffix = "%",
+            Callback = use("scale"),
+        })
+        sliders:Slider({
+            Title = "Motion speed",
+            Variant = "Stepped",
+            Value = flags.speed:Get(),
+            Min = 50,
+            Max = 175,
+            Step = 5,
+            Suffix = "%",
+            Callback = use("speed"),
+        })
+        sliders:Slider({
+            Title = "Frame target",
+            Variant = "Range",
+            Min = 0,
+            Max = 240,
+            Value = { 30, 144 },
+            Callback = function(v)
+                window:SetFrameRange(v[1], v[2])
+                flags.widget:Set("Performance")
+                flags.fps:Set(true)
+            end,
+        })
+        sliders:Slider({
+            Title = "Background intensity",
+            Variant = "CapsuleInset",
+            Min = 5,
+            Max = 100,
+            Value = flags.wallStrength:Get(),
+            Suffix = "%",
+            Callback = use("wallStrength"),
+        })
+        sliders:Slider({
+            Title = "Background speed offset",
+            Variant = "Bipolar",
+            Min = -100,
+            Max = 75,
+            Value = flags.wallSpeed:Get() - 100,
+            Callback = function(v)
+                flags.wallSpeed:Set(v + 100)
+            end,
+        })
+        local actions = category("Button styles")
+        for _, variant in { "Filled", "Tonal", "Elevated", "Outlined", "Text" } do
+            actions:Button({
+                Title = "Use " .. variant:lower() .. " buttons",
+                FixedVariant = true,
+                Variant = variant,
+                Callback = function()
+                    flags.buttonStyle:Set(variant)
+                end,
+            })
+        end
+        actions:Button({
+            Title = "Restore original styles",
+            Variant = "Tonal",
+            Callback = function()
+                flags.buttonStyle:Set("Original")
+            end,
+        })
         actions:Button({
             Title = "Measure profile size",
             Async = function()
@@ -1721,7 +1977,7 @@ local gallery = (function()
             LoadingTitle = "Exporting",
             SuccessTitle = "Done",
         })
-        actions:Button({ Title = "Locked", Locked = true })
+
         actions = actions:Right()
         local tasks = {
             {
@@ -1756,36 +2012,50 @@ local gallery = (function()
         actions:ConnectedButtonGroup({ Items = tasks })
         actions:FABDock({ Items = tasks })
         actions:OpenButton({
-            Title = "Open window",
+            Title = "Minimize window",
             Callback = function()
-                window:Open()
+                window:Close()
             end,
         })
-        actions:TopbarTags({ Items = {
-            { Title = "Primary", Color = "Tonal" },
-            { Title = "Mint", Color = "Mint", TextColor = "Ink" },
-        } })
+
         local nav = category("Navigation")
-        nav:HorizontalTabs({ Items = { { Title = "Brushes", Count = 4 }, "Textures", "Fill" }, Callback = report })
-        nav:VerticalTabSection({ Title = "Tab group", Items = { "Overview", "Details" }, OnSelect = report })
-        nav:SegmentedControl({ Items = { "Small", "Medium", "Large" }, Value = "Medium" })
-        nav:ModeSwitcher({ Items = { "Day", "Night" } })
-        nav:FilterChips({ Items = { "Text", "Color", "Size" }, Value = { "Text" } })
+        nav:HorizontalTabs({ Items = { "Side", "Top", "Bottom" }, Callback = use("tabPosition") })
+        nav:VerticalTabSection({
+            Title = "Sidebar widget",
+            Items = { "Server", "Profile", "Health", "Clock", "Session", "Performance" },
+            OnSelect = use("widget"),
+        })
         nav = nav:Right()
-        local tags = nav:DismissibleTags({ Tags = { "Lavender", "Mint", "Sky" } })
-        nav:Button({
-            Title = "Restore tags",
-            Callback = function()
-                tags:Set({ "Lavender", "Mint", "Sky" })
+        nav:SegmentedControl({ Items = { "Left", "Center", "Right" }, Value = flags.dock:Get(), Callback = use(
+            "dock"
+        ) })
+        nav:ModeSwitcher({
+            Items = { "Day", "Night" },
+            Callback = function(v)
+                flags.season:Set(if v == "Day" then "Silver" else "Graphite")
             end,
         })
-        nav:Stepper({ Items = { "Choose", "Verify", "Done" }, Value = 2 })
-        nav:Breadcrumbs({ Items = { "Home", "Group", "Page" }, Callback = report })
-        nav:Pagination({ Pages = 12, Value = 2 })
+        nav:Dropdown({
+            Title = "Pin first tab",
+            Values = flags.pinTab.Options.Values,
+            Value = "None",
+            Callback = use("pinTab"),
+        })
+        nav:Button({
+            Title = "Clear pinned tab",
+            Callback = function()
+                flags.pinTab:Set("None")
+            end,
+        })
         nav:Dividers({ Title = "Keyboard shortcuts" })
         nav:Keycaps({ Items = { "Ctrl", "+", "K", "RightShift" } })
         local overlays = category("Popups")
-        overlays:Colorpicker({ Title = "Choose color", Inline = false })
+        overlays:Colorpicker({
+            Title = "Window accent",
+            Value = flags.primary:Get(),
+            Callback = use("primary"),
+            Inline = false,
+        })
         overlays:CodeBlock({
             Title = "Window settings",
             Code = game:GetService("HttpService")
@@ -1794,24 +2064,24 @@ local gallery = (function()
         overlays:Dialog({
             Trigger = "Dialog",
             Title = "Confirm selection",
-            Desc = "Show a notification after confirming.",
+            Desc = "Save the current profile?",
             Buttons = { { Title = "Cancel" }, {
                 Title = "Confirm",
                 Callback = function()
-                    report("Done")
+                    window.options.QuickSave()
                 end,
             } },
         })
         overlays:KeySystem({
             Trigger = "Key system",
-            Title = "Enter POLY",
+            Title = "Type RESET to restore default colors",
             Steps = { "Key", "Verify", "Done" },
             VerifyTitle = "Verify",
             Verify = function(value)
-                return value == "POLY", if value == "POLY" then "Done" else "Incorrect code"
+                return value == "RESET", if value == "RESET" then "Done" else "Incorrect code"
             end,
             Callback = function()
-                report("Code accepted")
+                flags.season:Set("Default")
             end,
         })
         overlays = overlays:Right()
@@ -1857,38 +2127,44 @@ local gallery = (function()
                 report("Snackbar")
             end,
         })
-        for _, variant in { "Info", "Success", "Warning", "Error" } do
-            alerts:InlineAlert({ Title = variant, Variant = variant })
+        local live = alerts:Progress({
+            Title = "Server capacity",
+            Variant = "Linear",
+            Max = math.max(1, players.MaxPlayers),
+            Value = #players:GetPlayers(),
+        })
+        local ratio = alerts:Progress({
+            Column = 2,
+            Variant = "Radial",
+            Max = math.max(1, players.MaxPlayers),
+            Value = #players:GetPlayers(),
+            Height = 86,
+        })
+        local function occupancy()
+            task.defer(function()
+                if window.dead then return end
+                local n = #players:GetPlayers()
+                live:Set(n)
+                ratio:Set(n)
+            end)
         end
-        alerts = alerts:Right()
-        for _, variant in { "Wavy", "Linear", "Radial", "Arc", "Dots" } do
-            alerts:Progress({ Variant = variant, Value = 72, Height = 78 })
-        end
-        local skeleton = alerts:Skeleton({})
-        alerts:Toggle({
-            Title = "Show loading skeleton",
-            Value = true,
-            Callback = function(v)
-                skeleton:Set(v)
+        window.m:Connect(players.PlayerAdded, occupancy)
+        window.m:Connect(players.PlayerRemoving, occupancy)
+        alerts:Button({
+            Title = "Show server status",
+            Column = 2,
+            Callback = function()
+                flags.widget:Set("Server")
+                flags.fps:Set(true)
             end,
         })
         local content = category("Content")
-        content:Paragraph({ Title = "Using the library", Content = "Select a section title to collapse its contents." })
+        content:Paragraph({ Title = "Shortcuts", Content = "Use the keys below to control this window." })
         content:Carousel({
             Items = {
                 { Title = "Search", Desc = "Ctrl + K" },
                 { Title = "Hide window", Desc = "RightShift" },
                 { Title = "Open search", Desc = "Ctrl + K" },
-            },
-        })
-        content:EmptyState({
-            Title = "No search results",
-            Desc = "Try a different search term.",
-            Action = {
-                Title = "Profile size",
-                Callback = function()
-                    report(#window.ConfigManager:Export() .. " bytes")
-                end,
             },
         })
         content = content:Right()
@@ -2121,5 +2397,7 @@ local extras = (function()
         return navigation
     end
 end)()(window, Polymorph)
+
+buildEffects()
 
 return window

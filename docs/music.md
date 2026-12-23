@@ -1,6 +1,6 @@
 # Music player
 
-The **Roblox** tab searches the [Roblox audio catalog](https://create.roblox.com/docs/reference/engine/classes/AssetService#SearchAudioAsync) and plays audio that the experience is allowed to use. Search by title, paste an audio ID, or paste a Roblox library or Creator Store link. If an asset is private or unavailable, the player reports that it could not load.
+**Discover** mixes two live catalog searches. The first uses a liked artist when available. **New mix** rotates the genres. Click a track or press **Play** to start. The **Search** tab searches the [Roblox audio catalog](https://create.roblox.com/docs/reference/engine/classes/AssetService#SearchAudioAsync) and plays audio that the experience is allowed to use. Search by title, paste an audio ID, or paste a Roblox library or Creator Store link. If an asset is private or unavailable, the player reports that it could not load.
 
 ```lua
 local music = window:Tab({ Title = "Music", Icon = "gravity:circle-play" })
@@ -9,6 +9,7 @@ local player = music:MusicPlayer({
     Flag = "music",
     Value = "[]",
     Height = 425,
+    Fit = true,
 })
 ```
 

@@ -1,8 +1,8 @@
 # Motion
 
-Try the live controls in **Typography**, **Numbers** and **Buttons**. Select **Backgrounds** to change the pattern, intensity or speed across the entire window. **Remove background** restores solid surfaces.
+Choose the page title animation in **Typography**. The counters below use the current server population. **Buttons** changes hover effects, button appearance and header actions. Select **Backgrounds** to change the pattern, intensity or speed across the entire window. **Remove background** restores solid surfaces.
 
-![Two columns of live text effects in Roblox](motion.png)
+![Scroll styles, page transitions and navigation settings in Roblox](motion.png)
 
 ## Primitive index
 
@@ -18,7 +18,7 @@ The six groups follow [Animate UI Primitives](https://animate-ui.com/docs/primit
 | Components | 31 | Accordion, Alert Dialog, Carousel, Checkbox, Code Block, Collapsible, Combobox, Context Menu, Dialog, Drawer, Dropdown Menu, Hover Card, Input OTP, Menubar, Navigation Menu, Pagination, Popover, Preview Link Card, Progress, Questionnaire, Radio Group, Select, Sheet, Sidebar, Slider, Switch, Tabs, Toast, Toggle, Toggle Group, Tooltip |
 | Backgrounds | 8 | Bubble, Glyph, Gradient, Gravity Stars, Hexagon, Hole, Stars, Topography |
 
-**Entrances** covers blur, fade, slide, zoom and auto height. **Interaction** includes the draggable spring, cursor and pointer effects. **Scroll & layout** groups progress, scroll fade, page transitions and lists. Find the remaining controls in **Menus**, **Dialogs**, **Selection**, **Images** and **Popups**. **Transitions** sets global speed and reduced motion.
+**Interaction** sets the window click effect and slider style. **Scroll & layout** changes scroll fades, progress bars, page transitions, single or adaptive columns, pinned tabs and navigation position. These preferences save with the profile. The primitive index lists the library API, including components that are no longer shown in isolated demo panels.
 
 ![Button actions in the Roblox client](buttons.png)
 

@@ -1,6 +1,6 @@
 # Polymorph UI
 
-A single Luau file for Roblox settings panels. Put tabs on the side or across the top, arrange controls in independent columns, and save the layout with your shortcuts and colors.
+A single Luau file for Roblox settings panels. Put tabs on the side, top or bottom, arrange controls in independent columns, and save the layout with your shortcuts and colors.
 
 ![Polymorph UI in Roblox, showing the interface settings, accent picker and window controls](docs/published.png)
 
@@ -10,7 +10,7 @@ A single Luau file for Roblox settings panels. Put tabs on the side or across th
 
 ## Run the example
 
-In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. In first-person games, **Appearance → Unlock cursor while open** frees the pointer until the window is minimized. Hold the right mouse button for camera control. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.
+In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. The game keeps its mouse lock by default. In first-person games, enabling **Appearance → Unlock cursor while open** frees the pointer until the window is minimized. Hold the right mouse button for camera control. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.
 
 ```lua
 local window = assert(loadstring(game:HttpGet(
@@ -88,9 +88,9 @@ Click the key in the header to rebind it, or open **Shortcuts** for all three ac
 
 ## Explore the example
 
-![Text animations running in Roblox](docs/motion.png)
+![Window layout and scroll settings in Roblox](docs/motion.png)
 
-**Typography** lets you replay a line with a tap. **Numbers** drives three counters with one slider. **Buttons** uses the effects for actions such as saving a profile and opening the color editor. The [motion guide](docs/effects.md) maps the controls to [Animate UI](https://animate-ui.com/docs/primitives).
+**Typography** changes the real page title. **Buttons** sets the default style, hover animation and header actions. The [motion guide](docs/effects.md) lists the available effects.
 
 | Tab | What to try |
 | --- | --- |
@@ -98,13 +98,15 @@ Click the key in the header to rebind it, or open **Shortcuts** for all three ac
 | [Profiles](docs/profiles.md) | Save a layout, import JSON and edit shortcuts |
 | Backgrounds | Choose a window-wide pattern and adjust its speed and intensity |
 | Colors | Edit the custom palette or restore the original colors |
-| Entrances, Interaction, Scroll & layout | Replay transitions, drag the spring and try scroll effects |
-| Inputs, Sliders, Selection | Type, filter, set a range and select multiple values |
-| Menus, Dialogs, Popups | Open a sheet, a context menu or a questionnaire |
+| Interaction, Scroll & layout | Set click feedback, track thickness, pinned tabs and page transitions |
+| Inputs, Sliders | Write notes, change the window scale or set a frame target |
+| Popups | Edit colors in a drawer or save a profile with a confirmation dialog |
 | [Design tools](docs/extra-controls.md), Editing, Media | Compare colors, reorder a list or inspect images |
-| [Music](docs/music.md) | Search Roblox audio, import URLs, organize playlists and mark favorites |
+| [Avatar](docs/avatar.md) | Try catalog items, copy a player’s outfit, undo edits or wear clothing locally |
+| [Shaders](docs/appearance.md#shaders) | Choose among 16 environments, from light snow to a blizzard |
+| [Music](docs/music.md) | Discover and search Roblox audio, import URLs, organize playlists and mark favorites |
 
-![Roblox audio catalog results for Piano](docs/music.png)
+![Roblox music recommendations](docs/music.png)
 
 The player searches the Roblox catalog and plays authorized audio through Sound. Playlists, likes and volume are stored with the profile.
 
