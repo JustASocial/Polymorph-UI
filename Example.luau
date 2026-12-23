@@ -421,6 +421,7 @@ window = Polymorph:CreateWindow({
             "Override the game’s mouse lock",
             "Page titles",
             "Page transition",
+            "Panel dividers",
             "Paste a profile from the clipboard",
             "Pause",
             "Peach",
@@ -456,6 +457,7 @@ window = Polymorph:CreateWindow({
             "Reset background",
             "Reset preferences",
             "Reset scrolling",
+            "Reset window size",
             "Restore English",
             "Restore animation speed",
             "Restore default colors",
@@ -559,7 +561,7 @@ window = Polymorph:CreateWindow({
     Cursor = "System",
     Title = "Polymorph UI",
     Scale = 1.1,
-    Size = UDim2.fromOffset(894, 536),
+    Size = UDim2.fromOffset(956, 584),
     SidebarWidth = 182,
     ToggleKey = "RightShift",
     Telemetry = true,
@@ -1639,7 +1641,7 @@ local buildEffects = (function()
         setting(touch, {
             Column = 2,
             Title = "Slider track",
-            Values = { "Round", "Bold", "Square" },
+            Values = { "Round", "Bold", "Square", "Wave" },
             Value = "Round",
             Flag = "trackStyle",
             Callback = function(v)
@@ -1729,6 +1731,24 @@ local buildEffects = (function()
             Callback = function(v)
                 w.SingleColumn = v == "Single"
                 w:UpdatePanels()
+            end,
+        })
+        local dividers = layout:Toggle({
+            Title = "Panel dividers",
+            Compact = true,
+            Height = 41,
+            Flag = "dividers",
+            Value = false,
+            Callback = function(on)
+                w:SetDividers(on)
+            end,
+        })
+        table.insert(bound, dividers)
+        layout:Button({
+            Title = "Reset window size",
+            Variant = "Tonal",
+            Callback = function()
+                w:Resize(956, 584)
             end,
         })
         local pinNames = { "None" }
@@ -1888,8 +1908,8 @@ local gallery = (function()
             Callback = use("tips"),
         })
         local radio = {}
-        for _, v in { "Round", "Bold", "Square" } do
-            sliders:CardRadio({
+        for _, v in { "Round", "Bold", "Square", "Wave" } do
+            local choice = sliders:CardRadio({
                 Title = v .. " track",
                 Group = radio,
                 Value = flags.trackStyle:Get() == v,
@@ -1897,6 +1917,11 @@ local gallery = (function()
                     if on then flags.trackStyle:Set(v) end
                 end,
             })
+            local function sync()
+                choice:Set(flags.trackStyle:Get() == v, true)
+            end
+            window.m:Connect(flags.trackStyle.Changed, sync)
+            window.m:Connect(window.ConfigManager.Changed, sync)
         end
         sliders = sliders:Right()
         sliders:Slider({

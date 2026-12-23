@@ -65,6 +65,12 @@ Use `HolidayDates` to change the schedule. Keys use month and day, such as `"12-
 
 Choose Ribbon, Dots, Fireflies or Off under **Cursor trail**. Trails also work with the system cursor. Use `SetCursorTrail` for a live change or pass `CursorTrail` when creating a window. Pointer options include `TrailColor`, `TrailLength` (4–36 samples) and `TrailDuration` (0.06–1.2 seconds). Reduced motion disables trails and holiday click particles.
 
+## Window size and tracks
+
+Drag any corner to resize the window. The example starts at 956 × 584. **Scroll & layout** has Reset window size and Panel dividers. Window options include `Resizable`, `MinSize`, `MaxSize` and `Dividers`. Use `Resize(width, height)` or `SetDividers(true)` at runtime.
+
+Select Wave in **Interaction** or **Sliders** to use an animated filled track. The empty section remains straight. Reduced motion freezes the wave.
+
 ## Header and sidebar
 
 Use `HeaderActions` to place controls before the shortcut key. Each item takes a `Title`, `Icon`, `Color`, `Width` and `Callback(window)`. Add `Items` for a split menu, or supply `Build(host, window, scope)` to mount any control. Return a cleanup function or a control with a Destroy method. Overflow scrolls horizontally. `ShowShortcut = false` hides the shortcut button. The example uses `QuickSave` to append Save. Omit that option to leave it out. `SetHeaderActions` replaces the entire action list.

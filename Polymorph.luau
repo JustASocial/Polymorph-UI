@@ -743,10 +743,10 @@ modules["Components.AvatarEditor"] = function()
             if not model or busy then return false end
             return run(function()
                 c:RemoveLocal()
-                local session, count = getModule("Core.LocalWear")(player.Character, model)
+                local session = getModule("Core.LocalWear")(player.Character, model)
                 worn = m:Give(session, "localOutfit")
                 localText.Text = "Remove local outfit"
-                return "Only you see these clothes and accessories"
+                return "Local outfit · visible only to you"
             end)
         end
         local _, localLabel = u.button(
@@ -835,8 +835,9 @@ modules["Components.AvatarEditor"] = function()
             end
         )
         local filters = u.box(right, nil, nil, d(1, 0, 0, 29), px(0, 86))
-        local kinds = { "All", "Hair", "Hats", "Clothes", "Bodies" }
+        local kinds = { "All", "Hair", "Hats", "Clothes", "Bodies", "Paid" }
         local category = "All"
+        local paid = true
         local typeNames = {
             Hair = { "HairAccessory" },
             Hats = { "Hat" },
@@ -880,10 +881,14 @@ modules["Components.AvatarEditor"] = function()
                 "High",
                 "Text",
                 8,
-                d(0.2, -3, 1, 0),
-                d((i - 1) / 5, 0, 0, 0),
+                d(1 / 6, -3, 1, 0),
+                d((i - 1) / 6, 0, 0, 0),
                 function()
-                    category = kind
+                    if i == 6 then
+                        paid = not paid
+                    else
+                        category = kind
+                    end
                     search()
                 end
             )
@@ -1000,6 +1005,10 @@ modules["Components.AvatarEditor"] = function()
                 local params = CatalogSearchParams.new()
                 params.SearchKeyword = q
                 params.Limit = 30
+                params.MinPrice = if paid then 1 else 0
+                params.SortType = if q == ""
+                    then Enum.CatalogSortType.MostFavorited
+                    else Enum.CatalogSortType.Relevance
                 if category == "Bodies" then
                     params.BundleTypes = { Enum.BundleType.BodyParts, Enum.BundleType.DynamicHead }
                 elseif typeNames[category] then
@@ -1010,7 +1019,11 @@ modules["Components.AvatarEditor"] = function()
                     params.AssetTypes = enums
                 end
                 for i, button in marks do
-                    u.bind(button, "BackgroundColor3", if kinds[i] == category then "Tonal" else "High")
+                    u.bind(
+                        button,
+                        "BackgroundColor3",
+                        if kinds[i] == category or (i == 6 and paid) then "Tonal" else "High"
+                    )
                 end
                 pages = nil
                 render()
@@ -4638,9 +4651,18 @@ modules["Components.MusicPlayer"] = function()
         u.icon(box, "search", px(10, 9), 17, "Sub")
         local input = u.box(box, nil, nil, d(1, -45, 1, 0), px(34, 0), "TextBox")
         input.TextSize = 14
-        local _, find = u.button(frame, "Search", "Primary", "Ink", 14, px(76, 36), d(1, -76, 0, 84), function()
-            c:Search(input.Text)
-        end)
+        local findButton, find = u.button(
+            frame,
+            "Search",
+            "Primary",
+            "Ink",
+            14,
+            px(76, 36),
+            d(1, -76, 0, 84),
+            function()
+                c:Search(input.Text)
+            end
+        )
         local note = u.text(frame, "", d(1, -2, 0, 22), px(1, 126), "Sub", 13)
         local viewport = u.box(frame, nil, nil, d(1, 0, 1, -256), px(0, 153), "ScrollingFrame")
         viewport.ScrollBarThickness = 3
@@ -4655,6 +4677,7 @@ modules["Components.MusicPlayer"] = function()
         UI.create("UISizeConstraint", choices, { MaxSize = Vector2.new(345, 32) })
         for i, term in { "Lo-fi", "Ambient", "Jazz" } do
             u.button(choices, term, "High", "Primary", 13, d(1 / 3, -6, 1, 0), d((i - 1) / 3, 3, 0, 0), function()
+                if view == "Discover" then chooseView("Roblox") end
                 input.Text = term
                 c:Search(term)
             end)
@@ -4667,10 +4690,10 @@ modules["Components.MusicPlayer"] = function()
         local rest = u.box(rail, "Line", "Pill")
         local progress = u.box(rail, "Primary", "Pill", d(0, 0, 1, 0))
         local controls = u.box(info, nil, nil, d(1, -20, 0, 40), px(10, 51))
-        u.iconButton(controls, "back", px(0, 2), 35, function()
+        u.iconButton(controls, "back", d(0.5, -64, 0, 2), 35, function()
             c:Skip(-1)
         end)
-        local _, toggle = u.button(controls, "Play", "Primary", "Ink", "Pill", px(75, 35), px(38, 2), function()
+        local toggle = u.button(controls, "", "Primary", "Ink", "Pill", px(39, 39), d(0.5, -19, 0, 0), function()
             if playing then
                 pause()
             elseif current and not pending then
@@ -4681,10 +4704,13 @@ modules["Components.MusicPlayer"] = function()
                 note.Text = "Select a track first"
             end
         end)
-        u.iconButton(controls, "next", px(116, 2), 35, function()
+        local playIcon = UI.centered(u.icon(toggle, "play", nil, 20, "Ink"))
+        local pauseIcon = UI.centered(u.icon(toggle, "gravity:pause", nil, 19, "Ink"))
+        local waitIcon = UI.centered(u.icon(toggle, "gravity:clock", nil, 18, "Ink"))
+        u.iconButton(controls, "next", d(0.5, 29, 0, 2), 35, function()
             c:Skip(1)
         end)
-        local volume = u.box(controls, nil, nil, d(1, -163, 1, 0), px(163, 0), "TextButton")
+        local volume = u.box(controls, nil, nil, d(0.24, -12, 1, 0), d(0.76, 3, 0, 0), "TextButton")
         local loud = u.text(volume, "", d(1, 0, 0, 17), nil, "Sub", 12, false, right)
         local vbase = u.box(volume, nil, 999, d(1, 0, 0, 5), px(0, 26))
         local vrem = u.box(vbase, "Line", 999)
@@ -4727,8 +4753,11 @@ modules["Components.MusicPlayer"] = function()
             progress.Size = d(if length > 0 then math.clamp(elapsed / length, 0, 1) else 0, 0, 1, 0)
             rest.Position = d(progress.Size.X.Scale, 0, 0, 0)
             rest.Size = d(1 - progress.Size.X.Scale, 0, 1, 0)
-            toggle.Text = if pending then "Loading" elseif playing then "Pause" else "Play"
+            playIcon.Visible = not playing and not pending
+            pauseIcon.Visible = playing and not pending
+            waitIcon.Visible = pending
         end
+        drawTime()
         local function drawVolume()
             sound.Volume = data.volume
             vfill.Size = d(data.volume, 0, 1, 0)
@@ -4762,27 +4791,19 @@ modules["Components.MusicPlayer"] = function()
             local line = a.box(s.frame, nil, 10)
             s.row = line
             local playButton = a.box(line, nil, 11, d(1, -102, 1, 0), nil, "TextButton")
-            local disc = a.box(playButton, "Tonal", 9, px(33, 33), px(5, 2))
+            local disc = a.box(playButton, "Tonal", 9, px(33, 33), px(6, 7))
             s.disc = disc
             a.icon(disc, "play", px(8, 8), 17, "White")
-            s.title = a.text(playButton, "", d(1, -51, 0, 19), px(47, 1), "Text", 14, true)
-            s.artist = a.text(playButton, "", d(1, -51, 0, 16), px(47, 20), "Sub", 12)
+            s.title = a.text(playButton, "", d(1, -51, 0, 19), px(51, 5), "Text", 14, true)
+            s.artist = a.text(playButton, "", d(1, -51, 0, 16), px(51, 25), "Sub", 12)
             a.tap(playButton, function()
                 c:Play(s.index)
             end, 0.985)
-            local _, like = a.button(
-                line,
-                "Like",
-                "High",
-                "Primary",
-                10,
-                px(58, 32),
-                d(1, -101, 0.5, -16),
-                function()
-                    rowAction(rows[s.index], true)
-                end
-            )
-            s.like = like
+            local like = a.button(line, "", nil, "Primary", 10, px(34, 34), d(1, -88, 0.5, -17), function()
+                rowAction(rows[s.index], true)
+            end)
+            s.heart = UI.centered(a.icon(like, "gravity:heart", nil, 19, "Sub"))
+            s.liked = UI.centered(a.icon(like, "gravity:heart-fill", nil, 19, "Primary"))
             local _, add = a.button(line, "+", "High", "Primary", 11, px(32, 30), d(1, -39, 0.5, -15), function()
                 rowAction(rows[s.index], false)
             end)
@@ -4797,9 +4818,10 @@ modules["Components.MusicPlayer"] = function()
             s.title.Text = t.name
             s.artist.Text = if t.artist ~= "" then t.artist else t.source .. " · " .. t.id
             s.add.Text = if saved and saved.inLists[data.active] then "−" else "+"
-            s.like.Text = if saved and saved.liked then "Liked" else "Like"
+            s.liked.Visible = saved ~= nil and saved.liked == true
+            s.heart.Visible = not s.liked.Visible
         end
-        updateRows = Virtual.new(m, viewport, 41, make, bind)
+        updateRows = Virtual.new(m, viewport, 51, make, bind)
         refresh = function(reset)
             lists.Text = data.active .. "   ›"
             table.clear(rows)
@@ -4824,6 +4846,15 @@ modules["Components.MusicPlayer"] = function()
         chooseView = function(name)
             queryToken += 1
             view = name
+            local discover = name == "Discover"
+            box.Visible = not discover
+            findButton.Visible = not discover
+            refreshButton.Visible = discover
+            note.Position = px(1, if discover then 82 else 126)
+            for _, list in { viewport, suggestions } do
+                list.Position = px(0, if discover then 109 else 153)
+                list.Size = d(1, 0, 1, if discover then -212 else -256)
+            end
             move(((table.find(modes, name) or 1) - 1) / 4)
             input.Text = ""
             find.Text = if name == "Playlist" or name == "Liked" then "Filter" else "Search"
@@ -5869,7 +5900,7 @@ modules["Components.RadialWheel"] = function()
             local page = 1
             self:Show(
                 root,
-                { Kind = "dialog", Width = 314, Height = 314, MinWidth = 314, Radius = 999 },
+                { Kind = "dialog", Width = 346, Height = 346, MinWidth = 306, Radius = 38 },
                 function(body, t, pop)
                     local function choose(item, i)
                         if not item or item.Locked then return end
@@ -5878,6 +5909,21 @@ modules["Components.RadialWheel"] = function()
                         if item.Callback then item.Callback() end
                     end
                     local slots = {}
+                    local icons = {
+                        Server = "gravity:globe",
+                        Profile = "gravity:person",
+                        Health = "gravity:heart-fill",
+                        Clock = "gravity:clock",
+                        Session = "gravity:keyboard",
+                        Performance = "gravity:display-pulse",
+                    }
+                    local caption = t.label(body, o.Title or "Choose", "Sub", 13, true)
+                    caption.Size = px(138, 22)
+                    caption.AnchorPoint = UI.center
+                    caption.Position = d(0.5, 0, 0.5, -32)
+                    local ring = UI.centered(t.box(body, nil, 999, px(232, 232)))
+                    t.stroke(ring, "Sub", 1).Transparency = 0.75
+                    local n = math.min(8, #items)
                     local function refresh()
                         for i, slot in slots do
                             local raw = items[(page - 1) * 8 + i]
@@ -5886,27 +5932,40 @@ modules["Components.RadialWheel"] = function()
                             slot.button.Visible = item ~= nil
                             if item then
                                 slot.title.Text = item.Title or ""
+                                if slot.symbol then slot.symbol:Destroy() end
+                                slot.symbol = t.icon(
+                                    slot.button,
+                                    item.Icon or icons[item.Title] or "gravity:star",
+                                    d(0.5, -11, 0, 9),
+                                    22,
+                                    "Primary"
+                                )
                                 slot.button.Interactable = not item.Locked
                             end
                         end
                     end
-                    local n = math.min(8, #items)
+
                     for i = 1, n do
                         local a = 2 * math.pi * (i - 1) / n
                         local slot = {}
                         local b, txt = t.button(
                             body,
                             "",
-                            "Tonal",
+                            "High",
                             "Text",
                             15,
-                            px(79, 35),
-                            d(0.5, 109 * math.sin(a), 0.5, -109 * math.cos(a)),
+                            px(if n > 6 then 80 else 102, 60),
+                            d(0.5, 114 * math.sin(a), 0.5, -114 * math.cos(a)),
                             function()
                                 choose(slot.data, (page - 1) * 8 + i)
                             end
                         )
                         b.AnchorPoint = UI.center
+                        txt.TextSize = 12
+                        txt.Size = d(1, -6, 0, 20)
+                        txt.Position = px(3, 34)
+                        txt.TextScaled = true
+                        UI.create("UITextSizeConstraint", txt, { MaxTextSize = 13, MinTextSize = 8 })
                         slot.button = b
                         slot.title = txt
                         slots[i] = slot
@@ -6289,6 +6348,47 @@ modules["Components.Slider"] = function()
     local UI = C.UI
     local px, d = UI.px, UI.d
     local Slider = {}
+    local function wave(u, m, track, fill)
+        local UI = C.UI
+        local path = UI.create("Path2D", track, { Thickness = 5, Visible = false })
+        u.bind(path, "Color3", "Primary")
+        local phase = 0
+        local points = {}
+        local function draw()
+            local width = fill.AbsoluteSize.X / math.max(0.01, UI.scale(track))
+            path.Visible = fill.Visible and width > 2
+            if not path.Visible then return end
+            local count = math.clamp(math.ceil(width / 3), 2, 96)
+            table.clear(points)
+            for i = 0, count do
+                local x = width * i / count
+                local amp = 4.2 * math.min(1, x / 12, (width - x) / 12)
+                local y = amp * math.sin(x * (2 * math.pi / 46) - phase)
+                points[i + 1] = Path2DControlPoint.new(
+                    UDim2.fromScale(fill.Position.X.Scale + fill.Size.X.Scale * i / count, 0.5 + y / 8)
+                )
+            end
+            path:SetControlPoints(points)
+        end
+        local play = C.Motion.loop(m, track, function(dt)
+            phase = (phase + dt * 3.1) % (math.pi * 2)
+            draw()
+        end, false)
+        local enabled = false
+        local function refresh()
+            if enabled then draw() end
+        end
+        for _, field in { "AbsoluteSize", "Position", "Visible" } do
+            m:Connect(fill:GetPropertyChangedSignal(field), refresh)
+        end
+        return function(on)
+            enabled = on
+            fill.BackgroundTransparency = if on then 1 else 0
+            path.Visible = false
+            play(on)
+            refresh()
+        end
+    end
     function Slider.new(parent, options)
         local o = options or {}
         local c = C.new(parent, o, "Slider", o.Compact and 49 or 62, o.Min or 0)
@@ -6350,9 +6450,11 @@ modules["Components.Slider"] = function()
         local emptyRight = u.box(track, "Line", "Pill")
         local fill = u.box(track, "Primary", "Pill")
         local screen = root:FindFirstAncestorOfClass("ScreenGui")
+        local setWave = wave(u, m, track, fill)
         if screen and not inset then
             local function restyle()
                 local style = screen:GetAttribute("TrackStyle")
+                setWave((style == "Wave" or kind == "Wavy") and kind ~= "Stepped")
                 track.Size = d(1, 0, 0, if style == "Bold" then 13 else thickness)
                 for _, item in { fill, emptyLeft, emptyRight } do
                     local corner = item:FindFirstChildOfClass("UICorner")
@@ -6363,6 +6465,8 @@ modules["Components.Slider"] = function()
             end
             m:Connect(screen:GetAttributeChangedSignal("TrackStyle"), restyle)
             restyle()
+        else
+            setWave(kind == "Wavy")
         end
         if kind == "Stepped" then
             for i = 0, math.min(80, math.floor((high - low) / step)) do
@@ -9229,6 +9333,32 @@ modules["Core.Cursor"] = function()
         scope:Connect(Motion.Changed, clear)
         scope:Connect(root:GetPropertyChangedSignal("Visible"), clear)
     end
+    local function nativeArea(point)
+        if point.Y < 0 or Gui.MenuIsOpen then return true end
+        local ok, objects = pcall(function()
+            return game:GetService("CoreGui"):GetGuiObjectsAtPosition(point.X, point.Y)
+        end)
+        if not ok then
+            local chat = game:GetService("TextChatService"):FindFirstChildOfClass("ChatWindowConfiguration")
+            return chat and chat.Enabled and point.X < 485 and point.Y < 255
+        end
+        local cam = workspace.CurrentCamera
+        for _, v in objects do
+            local s = v:FindFirstAncestorOfClass("ScreenGui")
+            if s and s.Enabled then
+                if s.Name == "ExperienceChat" or s.Name == "PlayerList" then return true end
+                if
+                    cam
+                    and v.AbsoluteSize.X < cam.ViewportSize.X * 0.95
+                    and v.AbsoluteSize.Y < cam.ViewportSize.Y * 0.94
+                    and (v.Active or v:IsA("GuiButton") or v:IsA("TextBox") or v.BackgroundTransparency < 0.95)
+                then
+                    return true
+                end
+            end
+        end
+        return false
+    end
     local function attach(scope, w, o, suspended)
         local root, press, image = draw(scope, w, o)
 
@@ -9264,7 +9394,7 @@ modules["Core.Cursor"] = function()
                 or not pointing
                 or not Input.MouseEnabled
                 or Input.MouseBehavior ~= Enum.MouseBehavior.Default
-                or Gui.MenuIsOpen
+                or nativeArea(point)
                 or not w.screen.Enabled
                 or (image and (not image.IsLoaded or image.ImageTransparency == 1))
             then
@@ -9342,6 +9472,14 @@ modules["Core.Cursor"] = function()
         scope:Connect(Input:GetPropertyChangedSignal("MouseBehavior"), refresh)
         scope:Connect(Input:GetPropertyChangedSignal("MouseEnabled"), refresh)
         if image then scope:Connect(image:GetPropertyChangedSignal("IsLoaded"), refresh) end
+        local timer = 0
+        scope:Connect(game:GetService("RunService").Heartbeat, function(dt)
+            timer += dt
+            if timer > 0.17 then
+                timer = 0
+                refresh()
+            end
+        end)
         Motion.watch(scope, w.Root, refresh)
         Motion.watch(scope, w.reopen.Root, refresh)
         return refresh
@@ -11271,111 +11409,143 @@ modules["Core.Languages"] = function()
     return Languages
 end
 modules["Core.LocalWear"] = function()
-    -- Local wardrobe changes only cosmetic children. Leave the rig, controller and animation tracks intact.
-    local Players = game:GetService("Players")
+    local Run = game:GetService("RunService")
     local Maid = getModule("Core.Maid")
-    local function cosmetic(x)
-        return x:IsA("Accessory") or x:IsA("Clothing") or x:IsA("ShirtGraphic") or x:IsA("BodyColors")
-    end
+    -- A local Roblox rig follows the authoritative character. Never replace the player's controller.
     return function(character, source)
-        assert(character and source and character:FindFirstChildOfClass("Humanoid"), "Character not ready")
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        assert(root and humanoid and source, "Character not ready")
         local scope = Maid.new()
-        local stored, added, colors = {}, {}, {}
-        scope:Give(function()
-            for _, child in added do
-                child:Destroy()
-            end
-            for _, record in stored do
-                local item, parent = record[1], record[2]
-                if not item.Parent and parent.Parent then
-                    pcall(function()
-                        item.Parent = parent
-                    end)
-                end
-            end
-            for _, change in colors do
-                if change[1].Parent and change[1].Color == change[3] then change[1].Color = change[2] end
-            end
-        end)
-        local function stash(x)
-            table.insert(stored, { x, x.Parent })
-            x.Parent = nil
-        end
-        local function attach(item)
-            local handle = item:FindFirstChild("Handle")
-            if not handle then return false end
-            local joint = handle:FindFirstChild("AccessoryWeld")
-            if joint then joint:Destroy() end
-            local anchor = handle:FindFirstChildOfClass("Attachment")
-            local target
-            if anchor then
-                for _, part in character:GetChildren() do
-                    if part:IsA("BasePart") and part:FindFirstChild(anchor.Name) then
-                        target = part[anchor.Name]
-                        break
-                    end
-                end
-            end
-            local limb = if target then target.Parent else character:FindFirstChild("Head")
-            if not limb then return false end
-            handle.CanCollide = false
-            handle.CanTouch = false
-            handle.CanQuery = false
-            handle.Massless = true
-            handle.Anchored = false
-            local weld = Instance.new("Weld")
-            weld.Name = "AccessoryWeld"
-            weld.Part0 = handle
-            weld.Part1 = limb
-            weld.C0 = if target then anchor.CFrame else item.AttachmentPoint
-            weld.C1 = if target then target.CFrame else CFrame.new(0, limb.Size.Y * 0.5, 0)
-            handle.CFrame = limb.CFrame * weld.C1 * weld.C0:Inverse()
-            weld.Parent = handle
-            item.Parent = character
-            return true
-        end
         local ok, err = pcall(function()
-            for _, x in character:GetChildren() do
-                if cosmetic(x) then
-                    stash(x)
-                elseif x:IsA("BasePart") and x.Name ~= "HumanoidRootPart" then
-                    local replacement = source:FindFirstChild(x.Name)
-                    if replacement and replacement:IsA("BasePart") then
-                        table.insert(colors, { x, x.Color, replacement.Color })
-                        x.Color = replacement.Color
-                    end
+            local rig = scope:Give(source:Clone())
+            rig.Name = "PolymorphLocalOutfit"
+            local pivot = rig:FindFirstChild("HumanoidRootPart")
+            local human = rig:FindFirstChildOfClass("Humanoid")
+            assert(pivot and human, "Outfit rig unavailable")
+            local clips, parts, original = {}, {}, {}
+            for _, v in rig:GetDescendants() do
+                if v:IsA("BaseScript") then
+                    v.Disabled = true
+                elseif v:IsA("Animation") then
+                    local key = v.Parent.Name:lower()
+                    if not clips[key] or v.Name == "Animation1" then clips[key] = v end
+                elseif v:IsA("BasePart") then
+                    v.CanCollide = false
+                    v.CanQuery = false
+                    v.CanTouch = false
+                    v.Massless = true
+                    v.Anchored = v == pivot
+                    table.insert(parts, v)
                 end
             end
-            local head, from = character:FindFirstChild("Head"), source:FindFirstChild("Head")
-            if head and from then
-                for _, x in head:GetChildren() do
-                    if x:IsA("Decal") and x.Name:lower() == "face" then stash(x) end
+            human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+            human.AutoRotate = false
+            human.EvaluateStateMachine = false
+            rig.PrimaryPart = pivot
+            local function place()
+                local shift = human.HipHeight - humanoid.HipHeight + (pivot.Size.Y - root.Size.Y) * 0.5
+                pivot.CFrame = root.CFrame * CFrame.new(0, shift, 0)
+            end
+            place()
+            rig.Parent = workspace
+            local animator = human:FindFirstChildOfClass("Animator") or Instance.new("Animator", human)
+            local loaded = {}
+            local function animation(key)
+                if loaded[key] ~= nil then return loaded[key] end
+                local clip = clips[key]
+                if not clip then return nil end
+                local success, track = pcall(function()
+                    return animator:LoadAnimation(clip)
+                end)
+                if success then
+                    track.Looped = key ~= "jump"
+                    track.Priority = if key == "mood"
+                        then Enum.AnimationPriority.Core
+                        else Enum.AnimationPriority.Movement
+                    loaded[key] = scope:Give(track)
+                else
+                    loaded[key] = false
                 end
-                for _, x in from:GetChildren() do
-                    if x:IsA("Decal") and x.Name:lower() == "face" then
-                        local face = x:Clone()
-                        table.insert(added, face)
-                        face.Parent = head
-                    end
+                return loaded[key]
+            end
+            local mood = animation("mood")
+            if mood then mood:Play(0.12) end
+            local active
+            local function move()
+                local state = humanoid:GetState().Name
+                local velocity = root.AssemblyLinearVelocity
+                local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+                local key = if humanoid.Sit
+                    then "sit"
+                    elseif state == "Jumping" then "jump"
+                    elseif state == "Freefall" then "fall"
+                    elseif state == "Climbing" then "climb"
+                    elseif state == "Swimming" then (if velocity.Magnitude > 1 then "swim" else "swimidle")
+                    elseif speed > 10 then "run"
+                    elseif speed > 0.55 then "walk"
+                    else "idle"
+                local nextTrack = animation(key) or animation("idle")
+                if nextTrack ~= active then
+                    if active then active:Stop(0.15) end
+                    active = nextTrack
+                    if active then active:Play(0.15) end
+                end
+                if active and (key == "walk" or key == "run") then
+                    active:AdjustSpeed(math.clamp(speed / (if key == "walk" then 9 else 16), 0.5, 2))
                 end
             end
-            for _, x in source:GetChildren() do
-                if cosmetic(x) then
-                    local clone = x:Clone()
-                    table.insert(added, clone)
-                    if clone:IsA("Accessory") then
-                        assert(attach(clone), "Missing attachment")
-                    else
-                        clone.Parent = character
-                    end
+            local function remember(v)
+                if (v:IsA("BasePart") or v:IsA("Decal")) and not v:FindFirstAncestorOfClass("Tool") then
+                    original[v] = v.LocalTransparencyModifier
                 end
             end
+            scope:Give(function()
+                for v, value in original do
+                    if v.Parent then v.LocalTransparencyModifier = value end
+                end
+            end)
+            for _, v in character:GetDescendants() do
+                remember(v)
+            end
+            scope:Connect(character.DescendantAdded, remember)
+            scope:Connect(character.DescendantRemoving, function(v)
+                if original[v] ~= nil then
+                    v.LocalTransparencyModifier = original[v]
+                    original[v] = nil
+                end
+            end)
+            local hidden
+            local function render()
+                if not root.Parent or not rig.Parent then
+                    scope:Destroy()
+                    return
+                end
+                place()
+                for v in original do
+                    if v.LocalTransparencyModifier ~= 1 then v.LocalTransparencyModifier = 1 end
+                end
+                local cam = workspace.CurrentCamera
+                local firstPerson = cam and (cam.CFrame.Position - cam.Focus.Position).Magnitude < 1
+                if firstPerson ~= hidden then
+                    hidden = firstPerson
+                    for _, v in parts do
+                        v.LocalTransparencyModifier = if hidden then 1 else 0
+                    end
+                end
+                move()
+            end
+            render()
+            scope:Connect(Run.PreRender, render)
+            scope:Connect(humanoid.Died, function()
+                scope:Destroy()
+            end)
         end)
         if not ok then
             scope:Destroy()
             error(err)
         end
-        return scope, #added
+        return scope
     end
 end
 modules["Core.Maid"] = function()
@@ -15547,7 +15717,7 @@ modules["Core.Window"] = function()
         rail.ZIndex = 5
         self.rail = rail
         local railEdge = u.box(rail, "Rail", nil, d(0, 30, 1, 0), d(1, -30, 0, 0))
-        u.box(rail, "Line", nil, d(0, 1, 1, 0), d(1, 0, 0, 0))
+        local railLine = u.box(rail, "Line", nil, d(0, 1, 1, 0), d(1, 0, 0, 0))
         local title = u.text(
             rail,
             o.Title or "Polymorph UI",
@@ -15629,7 +15799,7 @@ modules["Core.Window"] = function()
         local head = u.box(main, "Rail", 20, d(1, 0, 0, 62))
         self.header = head
         local headEdge = u.box(head, "Rail", nil, d(1, 0, 0, 22), px(0, 40))
-        u.box(head, "Line", nil, d(1, 0, 0, 1), px(0, 62))
+        local headLine = u.box(head, "Line", nil, d(1, 0, 0, 1), px(0, 62))
         function self.refreshGlass()
             local glass = wall.Visible
             rail.BackgroundTransparency = if glass and not self.scrim.Visible then 0.73 else 0
@@ -15853,6 +16023,91 @@ modules["Core.Window"] = function()
             m:Connect(Input:GetPropertyChangedSignal("OnScreenKeyboardVisible"), keyboard)
             m:Connect(Input:GetPropertyChangedSignal("OnScreenKeyboardSize"), keyboard)
             m:Connect(Input.TextBoxFocused, keyboard)
+        end
+        function self:SetDividers(enabled)
+            railLine.Visible = enabled
+            headLine.Visible = enabled
+        end
+        self:SetDividers(o.Dividers == true)
+        local function resize(width, height, origin, sign)
+            local bounds = screen.AbsoluteSize
+            local k = math.max(0.01, baseScale)
+            local limitX = math.max(1, (bounds.X - 16) / k)
+            local limitY = math.max(1, (bounds.Y - 16) / k)
+            local minSize = o.MinSize or Vector2.new(720, 460)
+            local maxSize = o.MaxSize or Vector2.new(1440, 960)
+            local x =
+                math.round(math.clamp(width, math.min(minSize.X, limitX, maxSize.X), math.min(limitX, maxSize.X)))
+            local y =
+                math.round(math.clamp(height, math.min(minSize.Y, limitY, maxSize.Y), math.min(limitY, maxSize.Y)))
+            local delta = Vector2.new((x - origin.size.X) * sign.X, (y - origin.size.Y) * sign.Y) * k * 0.5
+            local pos = origin.pos + delta
+            local gap = (bounds - Vector2.new(x, y) * k) * 0.5
+            local ax, ay = math.max(0, gap.X), math.max(0, gap.Y)
+            o.Size = px(x, y)
+            frame.Size = o.Size
+            frame.Position = d(0.5, math.clamp(pos.X, -ax, ax), 0.5, math.clamp(pos.Y, -ay, ay))
+            self:UpdatePanels()
+        end
+        function self:Resize(x, y)
+            resize(
+                x,
+                y,
+                {
+                    size = Vector2.new(frame.Size.X.Offset, frame.Size.Y.Offset),
+                    pos = Vector2.new(frame.Position.X.Offset, frame.Position.Y.Offset),
+                },
+                Vector2.zero
+            )
+        end
+        if o.Resizable ~= false then
+            for _, sx in { -1, 1 } do
+                for _, sy in { -1, 1 } do
+                    local grip = u.box(
+                        frame,
+                        nil,
+                        nil,
+                        px(18, 18),
+                        d((sx + 1) / 2, -9 * (sx + 1), (sy + 1) / 2, -9 * (sy + 1)),
+                        "TextButton"
+                    )
+                    grip.Name = "ResizeCorner"
+                    grip.ZIndex = 22
+                    grip.Selectable = false
+                    local mark = u.box(grip, "Primary", 3, px(8, 3), px(5, 7))
+                    mark.Rotation = -45 * sx * sy
+                    mark.Visible = false
+                    m:Connect(grip.MouseEnter, function()
+                        mark.Visible = true
+                    end)
+                    m:Connect(grip.MouseLeave, function()
+                        mark.Visible = false
+                    end)
+                    local initial
+                    UI.pointer(m, grip, function(_, _, start, p)
+                        if start then
+                            local pos = frame.Position
+                            dock(pos.X.Offset, true)
+                            frame.Position = pos
+                            initial = {
+                                mouse = p,
+                                size = Vector2.new(frame.Size.X.Offset, frame.Size.Y.Offset),
+                                pos = Vector2.new(pos.X.Offset, pos.Y.Offset),
+                            }
+                            return
+                        end
+                        local delta = (p - initial.mouse) / baseScale
+                        resize(
+                            initial.size.X + delta.X * sx,
+                            initial.size.Y + delta.Y * sy,
+                            initial,
+                            Vector2.new(sx, sy)
+                        )
+                    end, function()
+                        mark.Visible = false
+                    end)
+                end
+            end
         end
         Navigation(self)
         getModule("Core.Preferences")(self)
