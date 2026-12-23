@@ -40,9 +40,7 @@ Call `window:SetUnlockCursorWhenOpen(false)` to disable the override at runtime.
 
 For a custom pointer, pass a table to `SetCursor`. Use `Style`, `Size` (12 to 128), `Color`, `Outline`, `OutlineWidth`, `Thickness`, `Dot`, `Gap` and `PressScale`. A `Hotspot` is a normalized Vector2 anchor and `Offset` is a Vector2 pixel offset. With `Style = "Image"`, supply `Image` as an asset ID or content URL, and optionally `ImageRectSize`, `ImageRectOffset` and `Transparency`. The system pointer stays enabled while the image loads. `Everywhere = true` extends the pointer outside the panel while it is visible.
 
-![Top navigation in Roblox before the header artwork update](top.png)
-
-This screenshot shows the previous holiday trim.
+![New Year theme with top navigation and the cursor unlock setting in Roblox](top.png)
 
 ## Holidays
 
