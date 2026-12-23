@@ -33,15 +33,15 @@ Cards use an explicit pixel height. Sections and accordions measure their conten
 | Feedback | Notification, Snackbar, InlineAlert, Progress, Skeleton, EmptyState |
 | Content | Section, Accordion, Paragraph, Carousel, CodeBlock, Avatar, AvatarGroup, DataTable, TreeView |
 
-[Example.luau](../Example.luau) includes a working gallery. Search the file for a constructor to see its full setup.
+See [animations and backgrounds](effects.md), [additional controls](extra-controls.md), [appearance](appearance.md) and [music](music.md). [Example.luau](../Example.luau) includes a working gallery. Search the file for a constructor to see its full setup.
 
 ## Values and interactions
 
 * Sliders accept `Wavy`, `Stepped`, `Range`, `CapsuleInset` or `Bipolar`. Pass a two-number array for a range. A slider also accepts `Value = { Min = 0, Max = 100, Default = 50 }`.
-* Use `Values` for dropdowns and `Items` for segmented controls. A menu item may specify `Title`, `Value`, `Badge`, `Primary` and `Locked`. With `Multi = true`, pass an array as the value.
-* A color picker callback receives a Color3 and transparency. The default eyedropper samples GUI background colors. Supply `Eyedropper` for another color source.
+* Use `Values` for dropdowns and `Items` for segmented controls. A menu item may specify `Title`, `Value`, `Icon`, `IconColor`, `Badge`, `Primary` and `Locked`. The selected value and chips keep their icons. With `Multi = true`, pass an array as the value.
+* A color picker callback receives a Color3 and transparency. The eyedropper hides the window, requests an in-game screenshot and reads pixels in an EditableImage. The lens magnifies up to 13 × 13 pixels. Escape or right click cancels. Capture and image conversion require client support. A capture failure restores the window. Pass an existing EditableImage to `picker:Pick(image)` or supply `ImageSource` when capture is unavailable.
 * FileDropzone accepts pasted JSON, `Browse` returning text and a name, or a `Dropped` signal from the host. A standard Roblox client has no desktop drag-and-drop bridge.
-* Copy controls select text for native copying. Pass `CopyText` or `Paste` to integrate a host clipboard.
+* Copy controls use `UI:Copy` or a custom `CopyText` callback. Clipboard access is optional. `Paste` can be provided independently.
 * Tables accept a `Columns` array and `Rows`. Tree nodes accept `Name`, `Expanded` and `Children`. Use `OnSelect(row, index)` for either.
 * Use `window:Notify({ Title = "Saved", Snackbar = true, Duration = 3 })` for a timed message. Dialogs take `Buttons` with `Title` and `Callback`.
 

@@ -19,6 +19,643 @@ modules["Components.Accordion"] = function()
         end,
     }
 end
+modules["Components.AnimatedText"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local Effects = getModule("Core.Effects")
+    local Spring = getModule("Core.Spring")
+    local TextService = game:GetService("TextService")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local AnimatedText = {}
+    local defaults = {
+        Gradient = 50,
+        Highlight = 2,
+        Morphing = 0.3,
+        Rolling = 0.5,
+        Rotating = 0.3,
+        Shimmering = 1,
+        Sliding = 0.25,
+        Splitting = 0.7,
+        Swapping = 0.2,
+        Typing = 0.1,
+        Counting = 1,
+        ScrollingNumber = 1,
+        SlidingNumber = 1,
+    }
+    local spacing = { Rolling = 0.1, Splitting = 0.05, Swapping = 0.04, Morphing = 0.012 }
+    local numeric = { Counting = true, ScrollingNumber = true, SlidingNumber = true }
+    local function glyphs(text)
+        local result = {}
+        -- Preserve contextual shaping in connected scripts and bidirectional runs.
+        for _, code in utf8.codes(text) do
+            if code >= 0x590 and code <= 0xDFF or code >= 0xFB1D and code <= 0xFEFF then return { text } end
+        end
+        for a, b in utf8.graphemes(text) do
+            if #result >= 64 then return { text } end
+            table.insert(result, text:sub(a, b))
+        end
+        return result
+    end
+    local function numberTrack(c, u, host, label, value, kind, old, velocity)
+        local o = c.Options
+        local start = tonumber(old) or tonumber(o.From) or 0
+        local goal = tonumber(value) or 0
+        local spring = if kind == "Counting"
+            then Spring.new(start, 90, 50)
+            elseif kind == "ScrollingNumber" then Spring.new(start, 90, 30)
+            else Spring.new(start, 200, 20)
+        spring.v = velocity or 0
+        spring.target = goal
+        c.numberState = spring
+        local decimals = math.clamp(math.floor(o.Decimals or 0), 0, 5)
+        local multiplier = 10 ^ decimals
+        local format = "%." .. decimals .. "f"
+        local last
+        local function printValue(n)
+            local rounded = math.round(n * multiplier)
+            if rounded ~= last then
+                label.Text = (o.Prefix or "") .. string.format(format, rounded / multiplier) .. (o.Suffix or "")
+                last = rounded
+            end
+        end
+        local size = label.TextSize
+        local row = math.ceil(size * 1.35)
+        local cells = {}
+        local rolling = kind ~= "Counting"
+            and start >= 0
+            and goal >= 0
+            and decimals == 0
+            and not o.Prefix
+            and not o.Suffix
+        local width = math.ceil(size * 0.68)
+        local digits = math.clamp(#tostring(math.floor(math.max(math.abs(goal), math.abs(start)))), 1, 14)
+        if rolling then
+            local band = UI.centered(
+                u.box(host, nil, nil, px(width * digits, if kind == "ScrollingNumber" then row * 3 else row))
+            )
+            band.ClipsDescendants = true
+            label.Visible = false
+            for i = 1, digits do
+                local lines = {}
+                for j = -1, 2 do
+                    local digit = u.text(
+                        band,
+                        "",
+                        px(width, row),
+                        nil,
+                        o.Color or "Text",
+                        o.TextSize or 22,
+                        true,
+                        Enum.TextXAlignment.Center
+                    )
+                    digit.TextTruncate = Enum.TextTruncate.None
+                    digit.Font = label.Font
+                    lines[j] = digit
+                end
+                cells[i] = { lines = lines, place = 10 ^ (digits - i), x = (i - 1) * width, digit = -1 }
+            end
+        end
+        local function paint(v)
+            if not rolling then
+                printValue(v)
+                return
+            end
+            for i, cell in cells do
+                local q = math.max(v, 0) / cell.place
+                local n = math.floor(q)
+                local f = q - n
+                -- Only carry the next digit over the last unit of the previous place.
+                if i < digits then f = math.max(0, 1 - (1 - f) * cell.place) end
+                for j = -1, 2 do
+                    local item = cell.lines[j]
+                    if cell.digit ~= n then
+                        item.Text = if i < digits and n + j <= 0 then "" else tostring((n + j) % 10)
+                    end
+                    item.Position = d(0, cell.x, 0.5, math.round(row * (j - f - 0.5)))
+                    if kind == "ScrollingNumber" then
+                        item.TextTransparency = math.min(1, math.abs(j - f) * 0.78)
+                    end
+                end
+                cell.digit = n
+            end
+        end
+        local function rest()
+            spring.x = goal
+            spring.v = 0
+            paint(goal)
+        end
+        return function(t, dt)
+            local done = Spring.step(spring, dt / math.max(0.05, o.Duration or 1))
+            paint(spring.x)
+            return done
+        end,
+            rest
+    end
+    local function textTrack(c, u, host, label, value, kind)
+        local o = c.Options
+        local values = {}
+        if type(value) == "table" then
+            for _, v in value do
+                table.insert(values, tostring(v))
+            end
+        else
+            values[1] = tostring(value or "")
+        end
+        if #values == 0 then values[1] = "" end
+        local n = #values
+        local words = {}
+        local em = label.TextSize
+        local lineHeight = math.ceil(em * 1.35)
+        local bounds = Vector2.new(100000, lineHeight * 2)
+        local function measure(s)
+            local font = label.Font
+            if font == Enum.Font.Unknown then font = Enum.Font.BuilderSansMedium end
+            return TextService:GetTextSize(s, em, font, bounds).X
+        end
+        local maxLetters = 1
+        for i, word in values do
+            local letters = glyphs(word)
+            local widths, centers = {}, {}
+            local total = 0
+            for j, g in letters do
+                local w = math.max(1, measure(g))
+                centers[j] = total + w / 2
+                total += w
+                widths[j] = w
+            end
+            for j in letters do
+                centers[j] = centers[j] - total / 2
+            end
+            words[i] =
+                { text = word, width = measure(word), letters = letters, centers = centers, widths = widths }
+            maxLetters = math.max(maxLetters, #letters)
+        end
+        local speed = math.max(0.02, o.Duration or defaults[kind])
+        local stagger = math.max(0, o.Stagger or spacing[kind] or 0)
+        local loop = if o.Loop ~= nil then o.Loop else (n > 1 or kind == "Gradient" or kind == "Shimmering")
+        local handoff = n > 1 and type(c.value) ~= "table"
+        if handoff then loop = false end
+        local hold =
+            math.max(0, o.Interval or (if kind == "Morphing" then 2.5 elseif kind == "Typing" then 1 else 2))
+        local palette = o.Colors or { "Primary", "Mint", "Amber", "Coral", "Primary" }
+        local groups = {}
+        local a, b = 1, if n > 1 then 2 else 1
+        local tracks = kind == "Morphing" or kind == "Swapping" or kind == "Rolling" or kind == "Splitting"
+        local exchange = tracks or kind == "Rotating" or kind == "Sliding"
+        local gradient, highlight, second
+        local function line()
+            local t = u.label(host, "", o.Color or "Text", o.TextSize or 22, o.Bold ~= false)
+            t.Font = label.Font
+            return t
+        end
+        if kind == "Gradient" or kind == "Shimmering" then
+            local seq = if kind == "Gradient" then palette else (o.Colors or { "Muted", "Text", "Muted" })
+            gradient = UI.create("UIGradient", label, { Color = Effects.sequence(u, seq) })
+            label.TextColor3 = Color3.new(1, 1, 1)
+        elseif kind == "Highlight" then
+            highlight = u.box(host, "White", o.Radius or 4)
+            highlight.AnchorPoint = Vector2.new(0, 0.5)
+            UI.create("UIGradient", highlight, { Color = Effects.sequence(u, o.Colors or { "Tonal", "Primary" }) })
+            label.ZIndex = 2
+        elseif tracks then
+            label.Visible = false
+            local layers = if kind == "Splitting" then 1 else 2
+            for j = 1, maxLetters do
+                local slot = {}
+                for k = 1, layers do
+                    local t = line()
+                    t.TextTruncate = Enum.TextTruncate.None
+                    t.AnchorPoint = UI.center
+                    slot[k] = t
+                end
+                groups[j] = slot
+            end
+        elseif exchange then
+            second = line()
+        end
+        local pairsByIndex = {}
+        local reused = {}
+        local duration
+        local function layout()
+            local src, dst = words[a], words[b]
+            label.Text = src.text
+            if second then second.Text = dst.text end
+            if kind == "Typing" then
+                local len = 0
+                for _ in utf8.graphemes(src.text) do
+                    len += 1
+                end
+                duration = math.max(1, len) * speed
+            elseif kind == "Highlight" then
+                local width = src.width + 10
+                highlight.Position = d(0.5, -math.round(width * 0.5), 0.5, 0)
+                duration = speed
+            elseif tracks then
+                table.clear(pairsByIndex)
+                table.clear(reused)
+                if kind == "Morphing" then
+                    -- Retain common graphemes, matching repeated ones to their closest previous position.
+                    for j, letter in dst.letters do
+                        local best, dist = nil, math.huge
+                        for i, g in src.letters do
+                            if g == letter and not reused[i] then
+                                local delta = math.abs(src.centers[i] - dst.centers[j])
+                                if delta < dist then
+                                    best = i
+                                    dist = delta
+                                end
+                            end
+                        end
+                        if best then
+                            pairsByIndex[j] = best
+                            reused[best] = true
+                        end
+                    end
+                end
+                for i, slot in groups do
+                    local s = slot[1]
+                    s.Visible = src.letters[i] ~= nil and not reused[i]
+                    s.Text = src.letters[i] or ""
+                    s.Size = px((src.widths[i] or 0) + 4, lineHeight)
+                    local t = slot[2]
+                    if t then
+                        t.Visible = dst.letters[i] ~= nil
+                        t.Text = dst.letters[i] or ""
+                        t.Size = px((dst.widths[i] or 0) + 4, lineHeight)
+                    end
+                end
+                duration = speed + math.max(0, math.max(#src.letters, #dst.letters) - 1) * stagger
+                if kind == "Rolling" then
+                    duration += 0.3
+                elseif kind == "Morphing" then
+                    duration += 0.08
+                end
+            else
+                duration = speed
+            end
+        end
+        layout()
+        local function paint(t)
+            local src, dst = words[a], words[b]
+            local progress = math.clamp(t / speed, 0, 1)
+            if kind == "Gradient" then
+                gradient.Rotation = 360 * progress
+            elseif kind == "Shimmering" then
+                gradient.Offset = Vector2.new(progress * 2 - 1, 0)
+            elseif kind == "Highlight" then
+                highlight.Size = px((src.width + 10) * Effects.inOut(progress), lineHeight)
+            elseif kind == "Typing" then
+                label.MaxVisibleGraphemes = if t >= duration then -1 else math.floor(t / speed)
+            elseif kind == "Sliding" or kind == "Rotating" then
+                local x = if kind == "Sliding" then Effects.fill(progress) else Effects.out(progress)
+                local shift = lineHeight + (if kind == "Sliding" then em * 0.6 else 0)
+                label.Position = px(0, -math.round(shift * x))
+                second.Position = px(0, math.round(shift * (1 - x)))
+                label.TextTransparency = x
+                second.TextTransparency = 1 - x
+            else
+                for i, slot in groups do
+                    local old, new = slot[1], slot[2]
+                    local delay = t - (i - 1) * stagger
+                    local p = delay / speed
+                    local x = src.centers[i] or 0
+                    local nextX = dst.centers[i] or 0
+                    if kind == "Splitting" then
+                        local f = Effects.out(p)
+                        old.Position = d(0.5, math.round(x + (1 - f) * (o.Distance or 150)), 0.5, 0)
+                        old.TextTransparency = 1 - f
+                    elseif kind == "Rolling" then
+                        local gone = Effects.out(p)
+                        local incoming = Effects.out((delay - 0.3) / speed)
+                        old.TextTransparency = gone
+                        new.TextTransparency = 1 - incoming
+                        old.Position = d(0.5, math.round(x), 0.5, -math.round(gone * em * 0.6))
+                        new.Position = d(0.5, math.round(nextX), 0.5, math.round((1 - incoming) * em * 0.6))
+                    elseif kind == "Swapping" then
+                        local f = Effects.fill(p)
+                        local offset = math.round(x + (nextX - x) * f)
+                        old.Position = d(0.5, offset, 0.5, -math.round(f * em * 0.5))
+                        new.Position = d(0.5, offset, 0.5, math.round((1 - f) * em * 0.5))
+                        old.TextTransparency = f
+                        new.TextTransparency = 1 - f
+                    else
+                        local prior = pairsByIndex[i]
+                        local enter = if prior then 1 else Effects.out((delay - 0.08) / speed)
+                        local from = if prior then src.centers[prior] else nextX
+                        old.Position = d(0.5, math.round(x), 0.5, 0)
+                        old.TextTransparency = Effects.out(t / 0.15)
+                        new.Position = d(
+                            0.5,
+                            math.round(from + (nextX - from) * Effects.fill(progress)),
+                            0.5,
+                            math.round((1 - enter) * em * 0.12)
+                        )
+                        new.TextTransparency = 1 - enter
+                    end
+                end
+            end
+        end
+        local time = 0
+        local finished = false
+        local function step(_, dt)
+            time += dt
+            local endAt = if exchange and kind ~= "Splitting" then b else a
+            if time >= duration then
+                if not finished then
+                    paint(duration)
+                    finished = true
+                end
+                if not loop and endAt == n then return true end
+                local interval = if kind == "Gradient"
+                    then 0
+                    elseif kind == "Shimmering" and not o.Interval then maxLetters * 0.05
+                    else hold
+                if time < duration + interval then return false end
+                time = 0
+                finished = false
+                a = a % n + 1
+                b = a % n + 1
+                if n > 1 then layout() end
+            end
+            paint(time)
+            return false
+        end
+        local function rest()
+            if tracks then
+                for _, slot in groups do
+                    for _, t in slot do
+                        t.Visible = false
+                    end
+                end
+            end
+            if second then second.Visible = false end
+            label.Text = values[if handoff then n else a]
+            label.Visible = true
+            label.Position = px(0, 0)
+            label.TextTransparency = 0
+            label.MaxVisibleGraphemes = -1
+            if highlight then highlight.Size = px(words[a].width + 10, lineHeight) end
+            if gradient then
+                gradient.Rotation = 0
+                gradient.Offset = Vector2.zero
+            end
+        end
+        return step, rest
+    end
+    function AnimatedText.new(parent, options)
+        local o = options or {}
+        local kind = o.Effect or o.Variant or "Gradient"
+        kind = kind:gsub("Text$", "")
+        assert(defaults[kind], "Unknown text effect " .. kind)
+        local c = C.new(
+            parent,
+            o,
+            "AnimatedText",
+            if kind == "ScrollingNumber" then 94 else 50,
+            o.Texts or o.Text or o.Title or ""
+        )
+        local m, root = c.m, c.Root
+        local state, previous
+        local paused = o.Playing == false
+        local resume = false
+        local function render(value, snap)
+            resume = false
+            local old, velocity
+            if c.numberState and not snap then
+                old = c.numberState.x
+                velocity = c.numberState.v
+            end
+            local scope = m:Give(C.Maid.new(), "animation")
+            local u = UI.new(scope, o)
+            local host = scope:Give(u.box(root, nil, nil))
+            host.ClipsDescendants = true
+            local label = u.label(host, "", o.Color or "Text", o.TextSize or 22, o.Bold ~= false)
+            if o.Font then label.Font = o.Font end
+            local step, rest
+            if numeric[kind] then
+                step, rest = numberTrack(c, u, host, label, value, kind, old, velocity)
+            else
+                local source = value
+                if
+                    not snap
+                    and previous
+                    and type(previous) == "string"
+                    and type(value) == "string"
+                    and previous ~= value
+                    and (kind == "Swapping" or kind == "Sliding" or kind == "Morphing" or kind == "Rotating")
+                then
+                    source = { previous, value }
+                end
+                step, rest = textTrack(c, u, host, label, source, kind)
+            end
+            previous = value
+            local delay = math.max(0, o.Delay or 0)
+            if delay > 0 then step(0, 0) end
+            local speed = math.max(0.01, o.Speed or 1)
+            local play
+            play, state = Effects.track(scope, host, function(t, dt)
+                if t < delay then return false end
+                return step((t - delay) * speed, dt * speed)
+            end, rest, o.FPS)
+            play()
+            if paused or c.locked then
+                state(false)
+                rest()
+            end
+        end
+        function c:Replay()
+            if self.dead or self.locked then return end
+            paused = false
+            render(self.value, true)
+        end
+        function c:Pause()
+            if self.dead or paused then return end
+            paused = true
+            resume = true
+            if state then state(false) end
+        end
+        function c:Play()
+            if self.dead or self.locked then return end
+            paused = false
+            if resume and state then
+                state(true)
+            else
+                render(self.value, true)
+            end
+        end
+        if o.ReplayOnClick then
+            local button = c.u.box(root, nil, nil, nil, nil, "TextButton")
+            button.ZIndex = 4
+            m:Connect(button.Activated, function()
+                c:Replay()
+            end)
+        end
+        local wasReduced = C.Motion.reduced
+        m:Connect(C.Motion.Changed, function()
+            if wasReduced and not C.Motion.reduced and not c.dead then render(c.value, true) end
+            wasReduced = C.Motion.reduced
+        end)
+        return c:Ready(render)
+    end
+    return AnimatedText
+end
+modules["Components.AnimationGallery"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local Library = getModule("Core.PrimitiveCatalog")
+    local Primitive = getModule("Components.Primitive")
+    local Segments = getModule("Components.SegmentedControl")
+    local px, d = UI.px, UI.d
+    local Gallery = {}
+    function Gallery.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "AnimationGallery", 400, "Texts")
+        local root, m, u = c.Root, c.m, c.u
+        local groups = o.Groups
+            or { "Texts", "Numbers", "Buttons", "Effects", "Animate UI", "Components", "Backgrounds" }
+        local bar = u.box(root, "Surface", nil, d(1, 0, 0, 44))
+        bar.ZIndex = 7
+        bar.Active = true
+        local view = root:FindFirstAncestorWhichIsA("ScrollingFrame")
+        local function pin()
+            if not view then return end
+            local y = (view.AbsolutePosition.Y - root.AbsolutePosition.Y + 2) / UI.scale(root)
+            bar.Position = px(0, math.round(math.clamp(y, 0, math.max(0, root.Size.Y.Offset - bar.Size.Y.Offset))))
+        end
+        if view and o.Sticky ~= false then
+            m:Connect(view:GetPropertyChangedSignal("CanvasPosition"), pin)
+            m:Connect(root:GetPropertyChangedSignal("AbsolutePosition"), pin)
+        end
+        local band = m:Give(Segments.new(bar, {
+            Items = groups,
+            TextSize = 14,
+            Size = d(1, 0, 0, 36),
+            Value = c.value,
+            Callback = function(name)
+                c:Change(name)
+            end,
+        }))
+        local width, tiles, selected = 0, {}, nil
+        local function layout()
+            local w = math.floor(root.AbsoluteSize.X / UI.scale(root) + 0.5)
+            if w <= 0 or width == w then return end
+            width = w
+            local n = if w >= 610 then 3 elseif w >= 398 then 2 else 1
+            local gap = if n == 3 then 12 else 10
+            local cell = math.floor((w - gap * (n - 1)) / n)
+            local height = math.floor((cell - 10) * 0.75) + 40
+            local top = if w < 610 then 72 else 46
+            bar.Size = d(1, 0, 0, top - 2)
+            if w < 610 then
+                band.Root.Visible = false
+                c.narrow.Root.Visible = true
+            else
+                band.Root.Visible = true
+                c.narrow.Root.Visible = false
+            end
+            for i, tile in tiles do
+                tile.Position = px((i - 1) % n * (cell + gap), top + math.floor((i - 1) / n) * (height + gap))
+                tile.Size = px(cell, height)
+            end
+            root.Size = d(1, 0, 0, top + math.ceil(#tiles / n) * (height + gap) - gap + 6)
+        end
+        c.narrow = m:Give(getModule("Components.Dropdown").new(bar, {
+            Title = "Category",
+            Values = groups,
+            Value = c.value,
+            Searchable = false,
+            Callback = function(v)
+                c:Change(v)
+            end,
+        }))
+        c.narrow.Root.Visible = false
+        m:Connect(root:GetPropertyChangedSignal("AbsoluteSize"), layout)
+        local function config(name)
+            local cfg = table.clone((o.Options or {})[name] or {})
+            cfg.Primitive = name
+            cfg.Size = UI.full
+            cfg.Radius = 8
+            cfg.Window = o.Window
+            cfg.Repository = o.Repository
+            return cfg
+        end
+        local function inspect(target, name, category)
+            if category == "Backgrounds" and o.ApplyBackground then
+                o.ApplyBackground(name:gsub(" ", ""))
+                return
+            end
+            c:Show(target, { Kind = "dialog", Width = 474, Height = 406, Radius = 19 }, function(body, t, pop)
+                t.text(body, name, d(1, -80, 0, 28), px(18, 9), "Text", 18, true)
+                t.iconButton(body, "close", d(1, -43, 0, 8), 29, function()
+                    pop:Close()
+                end)
+                local view = t.box(body, nil, nil, d(1, -24, 1, -108), px(12, 46))
+                local p = pop.maid:Give(Primitive.new(view, config(name)))
+                if p.play then
+                    t.button(body, "Replay", "High", "Text", 11, px(115, 37), px(13, 356), function()
+                        p:Replay()
+                    end)
+                end
+                t.button(body, "Done", "Primary", "Ink", 11, px(104, 37), d(1, -117, 0, 356), function()
+                    pop:Close()
+                end)
+            end)
+        end
+        function c:Replay()
+            for _, item in self.Previews do
+                item:Replay()
+            end
+        end
+        local function paint(value)
+            if selected == value then return end
+            local names = assert(Library[value], "Unknown category")
+            local page = m:Give(C.Maid.new(), "page")
+            local a = UI.new(page, o)
+            selected = value
+            band:Set(value, true)
+            c.narrow:Set(value, true)
+            table.clear(tiles)
+            c.Previews = {}
+            for i, name in names do
+                local tile = page:Give(a.box(root, Color3.fromRGB(38, 38, 38), 13, px(0, 0)))
+                tile.Name = name
+                tiles[i] = tile
+                local target = a.box(tile, nil, nil, d(1, -10, 1, -40), px(5, 5))
+                local footer = a.box(tile, nil, 10, d(1, 0, 0, 35), d(0, 0, 1, -35), "TextButton")
+                local caption = a.text(footer, name, d(1, -45, 1, 0), px(13, 0), "White", 15, true)
+                caption.Font = Enum.Font.BuilderSansBold
+                local icon = a.icon(footer, "external", d(1, -27, 0.5, -7), 14, "Sub")
+                local move = C.Motion.value(page, 0, "highlight", function(x)
+                    icon.Position = d(1, -27 + math.round(x), 0.5, -7 - math.round(x))
+                end)
+                page:Connect(footer.MouseEnter, function()
+                    move(2)
+                end)
+                page:Connect(footer.MouseLeave, function()
+                    move(0)
+                end)
+                a.tap(footer, function()
+                    inspect(footer, name, value)
+                end)
+                local added = false
+                C.Motion.watch(page, tile, function()
+                    if added or page.dead or not C.Motion.visible(tile) then return end
+                    added = true
+                    local item = page:Give(Primitive.new(target, config(name)))
+                    c.Previews[name] = item
+                end)
+            end
+            width = 0
+            layout()
+            local scroll = root:FindFirstAncestorWhichIsA("ScrollingFrame")
+            if scroll then scroll.CanvasPosition = Vector2.zero end
+        end
+        return c:Ready(paint)
+    end
+    return Gallery
+end
 modules["Components.Avatar"] = function()
     --!optimize 2
     local C = getModule("Core.Control")
@@ -83,6 +720,423 @@ modules["Components.AvatarGroup"] = function()
             return control
         end,
     }
+end
+modules["Components.Background"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local Effects = getModule("Core.Effects")
+    local Spring = getModule("Core.Spring")
+    local Input = game:GetService("UserInputService")
+    local UI = C.UI
+    local px = UI.px
+    local TAU = 2 * math.pi
+    local sin, cos, abs = math.sin, math.cos, math.abs
+    local names = {
+        Bubble = true,
+        Gradient = true,
+        Glyph = true,
+        Stars = true,
+        GravityStars = true,
+        Hexagon = true,
+        Hole = true,
+        Topography = true,
+    }
+    local Background = {}
+    local function point(x, y)
+        return Path2DControlPoint.new(UDim2.fromScale(x, y))
+    end
+    local function path(parent, color, width, closed)
+        return UI.create("Path2D", parent, { Color3 = color, Thickness = width, Closed = closed == true })
+    end
+    local function pointer(m, host, o, kind)
+        local spring = if kind == "Topography"
+            then { 120, 20 }
+            elseif kind == "Stars" then { 50, 20 }
+            else { 100, 20 }
+        local x = Spring.new(0.5, spring[1], spring[2])
+        local y = Spring.new(0.5, spring[1], spring[2])
+        local hill = Spring.new(0, 80, 18)
+        local p = { x = 0.5, y = 0.5, life = 0, wave = 10, waveX = 0.5, waveY = 0.5, inside = false, w = 1, h = 1 }
+        local function move(pos)
+            local origin = host.AbsolutePosition
+            local size = host.AbsoluteSize
+            local rx = (pos.X - origin.X) / math.max(1, size.X)
+            local ry = (pos.Y - origin.Y) / math.max(1, size.Y)
+            p.inside = rx >= 0 and ry >= 0 and rx <= 1 and ry <= 1
+            x.target = if p.inside then rx else 0.5
+            y.target = if p.inside then ry else 0.5
+            hill.target = if p.inside then 1 else 0
+        end
+        if o.Interactive ~= false and kind ~= "Gradient" and kind ~= "Hole" and o.Speed ~= 0 then
+            local function read(input, tap)
+                if C.Motion.reduced or not C.Motion.visible(host) then return end
+                move(input.Position)
+                if tap and p.inside then
+                    p.wave = 0
+                    p.waveX = x.target
+                    p.waveY = y.target
+                end
+            end
+            m:Connect(Input.InputChanged, function(i)
+                if
+                    i.UserInputType == Enum.UserInputType.MouseMovement
+                    or i.UserInputType == Enum.UserInputType.Touch
+                then
+                    read(i, false)
+                end
+            end)
+            m:Connect(Input.InputBegan, function(i)
+                if
+                    i.UserInputType == Enum.UserInputType.MouseButton1
+                    or i.UserInputType == Enum.UserInputType.Touch
+                then
+                    read(i, true)
+                end
+            end)
+            m:Connect(Input.InputEnded, function(i)
+                if i.UserInputType == Enum.UserInputType.Touch then
+                    p.inside = false
+                    hill.target = 0
+                    x.target = 0.5
+                    y.target = 0.5
+                end
+            end)
+        end
+        function p:update(dt)
+            local size = host.AbsoluteSize
+            self.w = math.max(1, size.X)
+            self.h = math.max(1, size.Y)
+            Spring.step(x, dt)
+            Spring.step(y, dt)
+            Spring.step(hill, dt)
+            self.x = x.x
+            self.y = y.x
+            self.life = math.clamp(hill.x, 0, 1)
+            self.wave += dt
+        end
+        return p
+    end
+    local renderers = {}
+    function renderers.Gradient(s)
+        local field = s.u.box(s.host, "White", s.o.Radius or 0)
+        field.BackgroundTransparency = 1 - s.opacity
+        local gradient = UI.create("UIGradient", field, { Color = Effects.sequence(s.u, s.colors) })
+        return function(t)
+            local phase = t * TAU / 15
+            gradient.Rotation = 20 + 55 * sin(phase)
+            gradient.Offset = Vector2.new(0.27 * cos(phase), 0.32 * sin(phase))
+        end
+    end
+    function renderers.Bubble(s)
+        local discs = {}
+        local periods = { 30, 20, 40, 40, 20, 20 }
+        for i = 1, 6 do
+            local disc = s.u.box(s.host, nil, nil, UDim2.fromScale(0.8, 1))
+            disc.AnchorPoint = UI.center
+            UI.create("UIAspectRatioConstraint", disc, {
+                AspectRatio = 1,
+                AspectType = Enum.AspectType.ScaleWithParentSize,
+                DominantAxis = Enum.DominantAxis.Width,
+            })
+            local color = s.color(i)
+            -- Concentric translucent bands approximate the registry's radial gradients.
+            for j = 1, 10 do
+                local r = 1 - (j - 1) / 11
+                local glow = UI.centered(s.u.box(disc, color, 999, UDim2.fromScale(r, r)))
+                glow.BackgroundTransparency = 1 - s.opacity * 0.13 * sin(j * math.pi / 12)
+            end
+            discs[i] = disc
+        end
+        return function(t)
+            for i, disc in discs do
+                local a = t * TAU / periods[i] + i * 2.39
+                if i == 6 then
+                    disc.Position = UDim2.fromScale(s.p.x, s.p.y)
+                elseif i == 1 then
+                    disc.Position = UDim2.fromScale(0.5, 0.5 + 0.42 * cos(a))
+                else
+                    disc.Position = UDim2.fromScale(0.5 + 0.43 * cos(a), 0.5 + 0.39 * sin(a * 1.1))
+                end
+            end
+        end
+    end
+    local function stars(s)
+        local stars = {}
+        local gravity = s.kind == "GravityStars"
+        local rng = s.rng
+        for i = 1, s.count do
+            local z = (i - 1) % 3 + 1
+            local r = (s.o.StarSize or 1.6) * (1 + 0.45 * (z - 1))
+            local dot = s.u.box(s.host, s.color(i), "Pill", px(r, r))
+            local a = rng:NextNumber(0, TAU)
+            local speed = 0.3 * rng:NextNumber(0.5, 1) * 60
+            stars[i] = {
+                x = rng:NextNumber(),
+                y = rng:NextNumber(),
+                depth = z,
+                dot = dot,
+                phase = a,
+                vx = cos(a) * speed,
+                vy = sin(a) * speed,
+                opacity = rng:NextNumber(0.42, 1),
+                weight = rng:NextNumber(0.5, 1),
+            }
+        end
+        return function(t, dt)
+            local p = s.p
+            local w, h = p.w, p.h
+            dt = math.min(0.064, dt)
+            for _, particle in stars do
+                local x, y = particle.x, particle.y
+                local energy = 0
+                if gravity then
+                    local dx, dy = (p.x - x) * w, (p.y - y) * h
+                    local distance = math.sqrt(dx * dx + dy * dy)
+                    energy = math.max(0, 1 - distance / (s.o.RadiusOfInfluence or 120)) * p.life
+                    local force = energy * 440 / particle.weight / math.max(distance, 1)
+                    local fade = math.exp(-dt * 0.68)
+                    particle.vx =
+                        math.clamp((particle.vx + dt * (dx * force + cos(particle.phase) * 7)) * fade, -135, 135)
+                    particle.vy =
+                        math.clamp((particle.vy + dt * (dy * force + sin(particle.phase) * 7)) * fade, -135, 135)
+                    x = (x + dt * particle.vx / w) % 1
+                    y = (y + dt * particle.vy / h) % 1
+                    particle.x = x
+                    particle.y = y
+                else
+                    x = (x + (p.x - 0.5) * 0.045 / particle.depth) % 1
+                    y = (y - t / (particle.depth * 50) + (p.y - 0.5) * 0.08 / particle.depth) % 1
+                end
+                particle.dot.Position = UDim2.fromScale(x, y)
+                particle.dot.BackgroundTransparency = 1
+                    - s.opacity
+                        * math.min(1, particle.opacity * (0.86 + 0.14 * sin(t + particle.phase)) + 0.4 * energy)
+            end
+        end
+    end
+    renderers.Stars = stars
+    renderers.GravityStars = stars
+    function renderers.Hole(s)
+        local count = math.clamp(math.floor(s.count * 0.35), 8, 22)
+        local rings, particles = {}, {}
+        local points = {}
+        for i = 1, 30 do
+            local a = i * TAU / 30
+            points[i] = point(0.5 + 0.49 * cos(a), 0.5 + 0.49 * sin(a))
+        end
+        for i = 1, count do
+            local frame = s.u.box(s.host, nil, nil)
+            frame.AnchorPoint = UI.center
+            local ring = path(frame, s.color(i), 1.4, true)
+            ring:SetControlPoints(points)
+            rings[i] = { frame = frame, ring = ring }
+        end
+        for i = 1, s.count do
+            local r = s.rng:NextNumber(0.9, 3.8)
+            local dot = s.u.box(s.host, s.color(i), "Pill", px(r, r))
+            particles[i] =
+                { dot = dot, x = s.rng:NextNumber(), y = s.rng:NextNumber(), speed = s.rng:NextNumber(0.5, 1.5) }
+        end
+        return function(t)
+            local turn = t / 5
+            for i, ring in rings do
+                local q = (i / count + turn) % 1
+                local f = (2 ^ (q * 6) - 1) / 63
+                ring.frame.Position = UDim2.fromScale(0.5, 0.45 + 0.5 * f)
+                ring.frame.Size = UDim2.fromScale(0.055 + f * 1.43, 0.10 + 0.88 * f)
+                ring.ring.Transparency = 1 - s.opacity * 0.9 * sin(math.pi * q)
+            end
+            for _, v in particles do
+                local q = (v.y + t * v.speed * 0.14) % 1
+                local f = 0.05 + q * 0.5
+                v.dot.Position = UDim2.fromScale(0.5 + (v.x - 0.5) * f, 0.44 + 0.5 * q)
+                v.dot.BackgroundTransparency = 1 - s.opacity * sin(q * math.pi)
+            end
+        end
+    end
+    local function grid(s, hex)
+        local count = if hex then math.clamp(s.count, 8, 90) else math.clamp(s.count * 3, 28, 180)
+        local marks = {}
+        local characters = s.o.Characters or "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        local chars = {}
+        for a, b in utf8.graphemes(characters) do
+            table.insert(chars, characters:sub(a, b))
+        end
+        if #chars == 0 then chars[1] = "." end
+        local vertices = {}
+        for i = 1, 6 do
+            local angle = (i - 0.5) * TAU / 6
+            vertices[i] = point(0.5 + 0.57 * cos(angle), 0.5 + 0.5 * sin(angle))
+        end
+        for i = 1, count do
+            local box = s.u.box(s.host, nil, nil)
+            box.AnchorPoint = UI.center
+            local item
+            if hex then
+                item = path(box, s.color(i), 1.1, true)
+                item:SetControlPoints(vertices)
+            else
+                item = s.u.label(box, chars[s.rng:NextInteger(1, #chars)], s.color(i), s.o.FontSize or 12, true)
+                item.TextTruncate = Enum.TextTruncate.None
+            end
+            marks[i] = { box = box, item = item, phase = s.rng:NextNumber(0, TAU) }
+        end
+        local w, h = 0, 0
+        return function(t)
+            local p = s.p
+            if w ~= p.w or h ~= p.h then
+                w, h = p.w, p.h
+                local across = math.clamp(math.floor(math.sqrt(count * w / h)), 2, count)
+                local rows = math.floor(count / across)
+                local width = 1 / across
+                local height = (if hex then 1.33 else 1) / rows
+                for i, mark in marks do
+                    local row = math.floor((i - 1) / across)
+                    mark.x = ((i - 1) % across + 0.5 + (if hex and row % 2 == 1 then 0.5 else 0)) / across
+                    mark.y = (row + 0.5) / rows
+                    mark.box.Position = UDim2.fromScale(mark.x, mark.y)
+                    mark.box.Size = UDim2.fromScale(width, height)
+                    mark.box.Visible = row < rows
+                end
+            end
+            local lightX, lightY = 0.5 + 0.4 * cos(t * 0.46), 0.5 + 0.35 * sin(t * 0.73)
+            local wave = 560 * (1 - math.exp(-p.wave * 0.66)) / 0.66
+            for _, mark in marks do
+                local x, y = mark.x, mark.y
+                local d2 = ((x - p.x) * w) ^ 2 + ((y - p.y) * h) ^ 2
+                local glow = p.life * math.max(0, 1 - d2 / 17600)
+                local light = math.max(0, 1 - ((x - lightX) ^ 2 + (y - lightY) ^ 2) * 8)
+                local pulse = 0
+                if p.wave < 4 then
+                    local r = math.sqrt(((x - p.waveX) * w) ^ 2 + ((y - p.waveY) * h) ^ 2)
+                    pulse = math.max(0, 1 - abs(r - wave) / 30) * (1 - p.wave / 4)
+                end
+                local strength = math.min(1, 0.15 + 0.05 * sin(mark.phase + t) + 0.38 * light + glow + pulse)
+                if hex then
+                    mark.item.Transparency = 1 - s.opacity * strength
+                else
+                    mark.item.TextTransparency = 1 - s.opacity * strength
+                end
+            end
+        end
+    end
+    function renderers.Hexagon(s)
+        return grid(s, true)
+    end
+    function renderers.Glyph(s)
+        return grid(s, false)
+    end
+    function renderers.Topography(s)
+        local count = math.clamp(math.floor(s.count / 3), 6, 20)
+        local lines = {}
+        for i = 1, count do
+            local major = i % 4 == 0
+            local curve = path(s.host, s.color(i), if major then 1.5 else 1)
+            curve.Transparency = 1 - s.opacity * (if major then 0.84 else 0.44)
+            lines[i] = { curve = curve, points = table.create(19) }
+        end
+        return function(t)
+            local p = s.p
+            local w, h = p.w, p.h
+            local radius = Effects.ripple(p.wave / 1.8) * math.max(w, h)
+            for i, line in lines do
+                local base = (i - 1) / (count - 1)
+                for k = 1, 19 do
+                    local x = (k - 1) / 18
+                    local dx = (p.x - x) * w
+                    local dy = (p.y - base) * h
+                    local r = math.sqrt(dx * dx + dy * dy)
+                    local lift = math.max(0, 1 - r / 90) ^ 2 * p.life
+                    local wave = 0
+                    if p.wave < 1.8 then
+                        local distance = math.sqrt(((p.waveX - x) * w) ^ 2 + ((p.waveY - base) * h) ^ 2)
+                        wave = math.max(0, 1 - abs(distance - radius) / 60) * (1 - p.wave / 1.8)
+                    end
+                    local terrain = math.noise(x * w / 280, base * 0.67, t * 0.09) * 0.37
+                        + 0.08 * sin(x * 5 + base * 2 + t * 0.38)
+                    local y = base + 0.05 + terrain - lift * 0.18 + wave * 0.09
+                    line.points[k] = point(x, y)
+                end
+                line.curve:SetControlPoints(line.points)
+            end
+        end
+    end
+    function Background.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Background", 136, o.Effect or o.Variant or "Gradient")
+        local root, m = c.Root, c.m
+        root.ZIndex = o.ZIndex or 1
+        root.ClipsDescendants = true
+        local state, play
+        local paused = o.Playing == false
+        local function render(kind)
+            local scope = m:Give(C.Maid.new(), "field")
+            local u = UI.new(scope, o)
+            local host = scope:Give(u.box(root, if o.Transparent then nil else o.Base or "Rail", o.Radius or 0))
+            host.ClipsDescendants = true
+            local colors = o.Colors
+                or (
+                    if kind == "Gradient"
+                        then { "Tonal", "High", "Tonal", "Primary" }
+                        else { "Primary", "Mint", "Tonal", "Text" }
+                )
+            if #colors == 0 then colors = { "Primary" } end
+            local p = pointer(scope, host, o, kind)
+            local field = {
+                o = o,
+                u = u,
+                host = host,
+                p = p,
+                kind = kind,
+                colors = colors,
+                rng = Random.new(o.Seed or 47),
+                opacity = math.clamp(o.Opacity or 0.7, 0, 1),
+                count = math.clamp(math.floor(o.Density or 42), 6, 160),
+                color = function(i)
+                    return Effects.color(u, colors[(i - 1) % #colors + 1])
+                end,
+            }
+            local draw = renderers[kind](field)
+            local function frame(t, dt)
+                local speed = math.clamp(o.Speed or 1, 0, 6)
+                p:update(dt * speed)
+                draw(t * speed, dt * speed)
+            end
+            if o.Title then
+                local title = u.label(host, o.Title, o.TextColor or "Text", o.TextSize or 17, true)
+                title.ZIndex = 4
+            end
+            play, state = Effects.track(scope, host, frame, function()
+                frame(0, 0)
+            end, o.FPS or (if kind == "Topography" then 24 else 36))
+            scope:Connect(host:GetPropertyChangedSignal("AbsoluteSize"), function()
+                if C.Motion.reduced or paused or c.locked or o.Speed == 0 then frame(0, 0) end
+            end)
+            play()
+            if paused or c.locked or o.Speed == 0 then state(false) end
+        end
+        function c:Pause()
+            paused = true
+            if state then state(false) end
+        end
+        function c:Play()
+            paused = false
+            if state and not self.locked and o.Speed ~= 0 then state(true) end
+        end
+        function c:Replay()
+            if self.dead or self.locked then return end
+            paused = false
+            render(self.value)
+        end
+        return c:Ready(render, function(v)
+            local name = tostring(v):gsub("[%s_%-]", ""):lower()
+            for key in names do
+                if key:lower() == name then return key end
+            end
+            error("Unknown background " .. tostring(v), 2)
+        end)
+    end
+    return Background
 end
 modules["Components.Badges"] = function()
     local FilterChips = getModule("Components.FilterChips")
@@ -152,6 +1206,7 @@ modules["Components.Button"] = function()
     local UI = C.UI
     local px, d = UI.px, UI.d
     local Drawing = getModule("Core.Drawing")
+    local Effects = getModule("Core.Effects")
     local Button = {}
     function Button.new(parent, options)
         local o = options or {}
@@ -240,6 +1295,13 @@ modules["Components.Button"] = function()
         u.tap(btn, function()
             c:Press()
         end)
+        if o.Effect ~= false then
+            local config = table.clone(o.EffectOptions or {})
+            config.Color = config.Color or colors[2]
+            config.Label = label
+            config.Back = config.Back or o.Back
+            m:Give(Effects.attach(btn, o.Effect or "Ripple", config))
+        end
         return c:Ready(function(v, snap)
             local loading = v == "Loading"
             spinner.Visible = loading
@@ -259,6 +1321,98 @@ modules["Components.Button"] = function()
         end)
     end
     return Button
+end
+modules["Components.Calendar"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local Calendar = {}
+    function Calendar.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Calendar", 265, DateTime.now().UnixTimestamp)
+        local u, root = c.u, c.Root
+        local card = u.box(root, "High", 14)
+        local header = u.text(card, "", d(1, -90, 0, 29), px(15, 8), "Text", 15, true)
+        local dates = {}
+        local days = {}
+        local month, year
+        local function startOf(a, b, day)
+            return DateTime.fromUniversalTime(a, b, day, 0, 0, 0, 0).UnixTimestamp
+        end
+        local function paint()
+            local first = startOf(year, month, 1)
+            local offset = (math.floor(first / 86400) + 3) % 7
+            local nextMonth = if month == 12 then startOf(year + 1, 1, 1) else startOf(year, month + 1, 1)
+            header.Text = DateTime.fromUnixTimestamp(first):FormatUniversalTime("MMMM YYYY", o.Locale or "en-us")
+            for i, day in days do
+                local stamp = first + (i - offset - 1) * 86400
+                day.button.Visible = stamp >= first and stamp < nextMonth
+                dates[i] = stamp
+                local chosen = stamp == c.value
+                day.text.Text = tostring(i - offset)
+                u.bind(day.button, "BackgroundColor3", if chosen then "Primary" else "Card")
+                day.button.BackgroundTransparency = if chosen then 0 else 0.44
+                u.bind(day.text, "TextColor3", if chosen then "Ink" else "Text")
+            end
+        end
+        for _, dir in { -1, 1 } do
+            u.iconButton(
+                card,
+                if dir == -1 then "back" else "next",
+                d(1, if dir == -1 then -75 else -40, 0, 8),
+                29,
+                function()
+                    local index = math.clamp(12 * year + month - 1 + dir, 12 * 1401, 12 * 9998 - 1)
+                    month = index % 12 + 1
+                    year = math.floor(index / 12)
+                    paint()
+                end,
+                "Text",
+                "Card"
+            )
+        end
+        local grid = u.box(card, nil, nil, d(1, -18, 1, -74), px(9, 65))
+        for i = 1, 7 do
+            local monday = DateTime.fromUnixTimestamp((4 + i - 1) * 86400)
+            u.text(
+                grid,
+                monday:FormatUniversalTime("ddd", o.Locale or "en-us"),
+                d(1 / 7, 0, 0, 21),
+                d((i - 1) / 7, 0, 0, -23),
+                "Sub",
+                12,
+                false,
+                Enum.TextXAlignment.Center
+            )
+        end
+        -- 1970-01-05 is the first UTC Monday after the Unix epoch.
+        for i = 1, 42 do
+            local button, text = u.button(
+                grid,
+                "",
+                "Card",
+                "Text",
+                9,
+                d(1 / 7, -4, 1 / 6, -4),
+                d(((i - 1) % 7) / 7, 2, math.floor((i - 1) / 7) / 6, 2),
+                function()
+                    c:Change(dates[i])
+                end
+            )
+            days[i] = { button = button, text = text }
+        end
+        return c:Ready(function(value)
+            local dt = DateTime.fromUnixTimestamp(value):ToUniversalTime()
+            month = dt.Month
+            year = dt.Year
+            paint()
+        end, function(value)
+            return math.floor(value / 86400) * 86400
+        end)
+    end
+    return Calendar
 end
 modules["Components.CardCheckbox"] = function()
     local Toggle = getModule("Components.Toggle")
@@ -432,22 +1586,21 @@ modules["Components.CodeBlock"] = function()
             return table.concat(out)
         end
         function c:Copy()
-            if o.CopyText then return o.CopyText(c.value) end
-            c:Show(root, { Kind = "dialog", Width = 470, Height = 230 }, function(body, t)
-                t.text(body, "Select text and copy", d(1, -32, 0, 35), px(16, 4))
-                local field = t.box(body, "Card", 10, d(1, -32, 1, -56), px(16, 39), "TextBox")
-                field.MultiLine = true
-                field.TextWrapped = true
-                field.Text = c.value
-                field.Font = Enum.Font.Code
-                field:CaptureFocus()
-                field.CursorPosition = #field.Text + 1
-                field.SelectionStart = 1
-            end)
+            return C.Host.copy(c.value, o.CopyText)
         end
-        u.button(card, "Copy", "High", "Text", 12, px(74, 26), d(1, -85, 0, 7), function()
-            c:Copy()
-        end)
+        if C.Host.clipboard or o.CopyText then
+            local status
+            local _, label = u.button(card, "Copy", "High", "Text", 12, px(74, 26), d(1, -85, 0, 7), function()
+                status.Text = if c:Copy() then "Copied" else "Failed"
+                m:Give(
+                    task.delay(1.25, function()
+                        status.Text = "Copy"
+                    end),
+                    "copy"
+                )
+            end)
+            status = label
+        end
         return c:Ready(function(v)
             local lines, numbers = {}, {}
             for i, line in string.split(v, "\n") do
@@ -464,6 +1617,7 @@ modules["Components.CodeBlock"] = function()
 end
 modules["Components.Colorpicker"] = function()
     --!optimize 2
+    local Picker = getModule("Core.Eyedropper")
     local C = getModule("Core.Control")
     local UI = C.UI
     local px, d = UI.px, UI.d
@@ -497,35 +1651,44 @@ modules["Components.Colorpicker"] = function()
         function c:GetTransparency()
             return 1 - alpha
         end
-        local function pick()
+        function c:Pick(source)
+            if c.locked or c.dead then return end
             if o.Eyedropper then
                 local color = o.Eyedropper()
                 if color then c:Change(color) end
                 return
             end
-            local input = game:GetService("UserInputService")
-            local playerGui = root:FindFirstAncestorWhichIsA("PlayerGui")
-            if not playerGui then return end
-            m:Connect(input.InputBegan, function(i)
-                if i.KeyCode == Enum.KeyCode.Escape then
-                    m:Remove("sample")
+            return Picker.start(m, root, source or o.ImageSource, function(value)
+                c:Change(value)
+            end, function(reason)
+                if o.OnCaptureError then
+                    o.OnCaptureError(reason)
                     return
                 end
-                if
-                    i.UserInputType ~= Enum.UserInputType.MouseButton1
-                    and i.UserInputType ~= Enum.UserInputType.Touch
-                then
-                    return
-                end
-                m:Remove("sample")
-                local point = i.Position
-                for _, obj in playerGui:GetGuiObjectsAtPosition(point.X, point.Y) do
-                    if obj.BackgroundTransparency < 0.95 then
-                        c:Change(obj.BackgroundColor3)
-                        break
+                if c.dead then return end
+                c:Show(
+                    root,
+                    { Kind = "dialog", Detached = true, Width = 365, Height = 175 },
+                    function(body, t, pop)
+                        t.text(body, "Screen capture unavailable", d(1, -32, 0, 24), px(16, 16), "Text", 17, true)
+                        local msg = t.text(
+                            body,
+                            "This client cannot read the image. Use the color field, a swatch or a hex value.",
+                            d(1, -32, 0, 58),
+                            px(16, 48),
+                            "Sub",
+                            15
+                        )
+                        msg.TextWrapped = true
+                        t.button(body, "Close", "Tonal", "Text", "Pill", px(94, 35), d(1, -111, 1, -50), function()
+                            pop:Close()
+                        end)
                     end
-                end
-            end, "sample")
+                )
+            end)
+        end
+        local function pick()
+            c:Pick()
         end
         local function render(parent, a)
             local top = if compact then 31 else 76
@@ -713,6 +1876,78 @@ modules["Components.Combobox"] = function()
         end,
     }
 end
+modules["Components.CommandPalette"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local Virtual = getModule("Core.VirtualScroller")
+    local CommandPalette = {}
+    function CommandPalette.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "CommandPalette", 40, "")
+        local u, root = c.u, c.Root
+        function c:Open()
+            local items = if o.GetItems then o.GetItems() else o.Items or {}
+            self:Show(root, { Kind = "dialog", Width = 430, Height = 310 }, function(body, t, pop)
+                local search = t.box(body, "Card", 13, d(1, -28, 0, 38), px(14, 13), "TextBox")
+                UI.create("UIPadding", search, { PaddingLeft = UDim.new(0, 12) })
+                search.PlaceholderText = o.Placeholder or "Find an action"
+                local list = t.box(body, nil, nil, d(1, -24, 1, -75), px(12, 61), "ScrollingFrame")
+                local empty = t.label(list, "No matching actions", "Sub", 14)
+                local matches = {}
+                local function choose(i)
+                    local e = matches[i]
+                    if not e or e.Locked or pop.closed then return end
+                    pop:Close()
+                    c:Set(e.Value or e.Title)
+                    if e.Callback then e.Callback() end
+                end
+                local update = Virtual.new(pop.maid, list, 37, function(s)
+                    local a = UI.new(s.maid, o)
+                    local b = a.box(s.frame, "Card", 12, nil, nil, "TextButton")
+                    s.title = a.text(b, "", d(1, -32, 1, 0), px(12, 0), "Text", 14)
+                    a.icon(b, "next", d(1, -23, 0.5, -7), 14, "Sub")
+                    a.tap(b, function()
+                        choose(s.index)
+                    end, 0.985)
+                end, function(s, index)
+                    local item = matches[index]
+                    s.title.Text = item.Title
+                    s.title.TextTransparency = if item.Locked then 0.54 else 0
+                end)
+                local function refresh()
+                    table.clear(matches)
+                    for _, item in items do
+                        if
+                            string.find(
+                                string.lower(item.Title .. " " .. (item.Keywords or "")),
+                                string.lower(search.Text),
+                                1,
+                                true
+                            )
+                        then
+                            table.insert(matches, item)
+                        end
+                    end
+                    empty.Visible = #matches == 0
+                    update(#matches, true)
+                end
+                pop.maid:Connect(search:GetPropertyChangedSignal("Text"), refresh)
+                pop.maid:Connect(search.FocusLost, function(enter)
+                    if enter then choose(1) end
+                end)
+                refresh()
+                search:CaptureFocus()
+            end)
+        end
+        u.button(root, o.Title or "Find an action", "High", "Primary", 14, nil, nil, function()
+            c:Open()
+        end)
+        return c:Ready()
+    end
+    return CommandPalette
+end
 modules["Components.ConnectedButtonGroup"] = function()
     --!optimize 2
     local C = getModule("Core.Control")
@@ -780,6 +2015,76 @@ modules["Components.ConnectedButtonGroup"] = function()
     end
     return ConnectedButtonGroup
 end
+modules["Components.Console"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local Virtual = getModule("Core.VirtualScroller")
+    local Console = {}
+    function Console.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Console", o.ViewHeight or 172, {})
+        local u, m, root = c.u, c.m, c.Root
+        local capacity = math.clamp(o.Limit or 120, 1, 1000)
+        local box = u.box(root, "Surface", 14)
+        u.text(box, o.Title or "Event log", d(1, -82, 0, 28), px(12, 7), "Primary", 14, true)
+        u.button(box, "Clear", "High", "Sub", 14, px(58, 25), d(1, -68, 0, 8), function()
+            c:Clear()
+        end)
+        local view = u.box(box, nil, nil, d(1, -18, 1, -50), px(10, 40), "ScrollingFrame")
+        local placeholder = u.label(view, o.Empty or "No events yet", "Muted", 13)
+        local colors = { Info = "Text", Success = "Mint", Warn = "Amber", Error = "Coral" }
+        local update = Virtual.new(m, view, 23, function(s)
+            local a = UI.new(s.maid, o)
+            s.time = a.text(s.frame, "", d(0, 62, 1, 0), nil, "Muted", 12)
+            s.message = a.text(s.frame, "", d(1, -66, 1, 0), px(66, 0), "Text", 13)
+        end, function(s, i)
+            local event = c.value[#c.value - i + 1]
+            s.time.Text = event.Time or ""
+            s.message.Text = event.Message
+            s.message.TextColor3 = u.get(colors[event.Level] or "Text")
+        end)
+        function c:Clear()
+            self:Set({})
+        end
+        function c:Log(message, level)
+            if self.dead then return end
+            local entry = { Time = os.date("%H:%M:%S"), Message = tostring(message), Level = level or "Info" }
+            if #self.value >= capacity then table.remove(self.value, 1) end
+            table.insert(self.value, entry)
+            self.render(self.value)
+            self:Emit(entry)
+        end
+        for level in colors do
+            c[level] = function(self, msg)
+                self:Log(msg, level)
+            end
+        end
+        for _, event in o.Sources or {} do
+            m:Connect(event.Signal, function(...)
+                if not c.locked and not c.dead then c:Log(event.Format(...), event.Level) end
+            end)
+        end
+        return c:Ready(function(v)
+            placeholder.Visible = #v == 0
+            update(#v, true)
+        end, function(v)
+            local records = {}
+            for i = math.max(1, #v - capacity + 1), #v do
+                local e = v[i]
+                table.insert(
+                    records,
+                    if type(e) == "table"
+                        then { Time = e.Time, Message = tostring(e.Message), Level = e.Level }
+                        else { Message = tostring(e) }
+                )
+            end
+            return records
+        end)
+    end
+    return Console
+end
 modules["Components.ContextMenu"] = function()
     local Dialog = getModule("Components.Dialog")
     return {
@@ -791,6 +2096,33 @@ modules["Components.ContextMenu"] = function()
             control.Kind = opts.Kind
             control.Root.Name = opts.Kind
             return control
+        end,
+    }
+end
+modules["Components.ContrastMeter"] = function()
+    local GradientEditor = getModule("Components.GradientEditor")
+    return {
+        new = function(parent, options)
+            local o = table.clone(options or {})
+            o.Contrast = true
+            o.Value = o.Value or o.Default or { "#1E1D23", "#CEC0ED" }
+            local c = GradientEditor.new(parent, o)
+            c.Root.Name = "ContrastMeter"
+            c.Kind = "ContrastMeter"
+            return c
+        end,
+    }
+end
+modules["Components.Countdown"] = function()
+    local Stopwatch = getModule("Components.Stopwatch")
+    return {
+        new = function(parent, options)
+            local o = table.clone(options or {})
+            o.CountDown = true
+            local c = Stopwatch.new(parent, o)
+            c.Root.Name = "Countdown"
+            c.Kind = "Countdown"
+            return c
         end,
     }
 end
@@ -1205,6 +2537,7 @@ modules["Components.Dialog"] = function()
             self.value = true
             self:Show(anchor, {
                 Kind = mode,
+                Edge = o.Edge,
                 Point = point,
                 Width = o.Width or (if menu then 210 elseif popup or tip then 285 else 396),
                 Height = o.PanelHeight or h,
@@ -1364,10 +2697,17 @@ modules["Components.Dropdown"] = function()
             "TextButton"
         )
         local border = u.stroke(trigger, "Line")
-        local left = if o.Icon then 35 else 10
-        if o.Icon then u.icon(trigger, o.Icon, px(10, 10), 17, "Sub") end
+        local left = 12
+        local function decorate(scope, node, icon, tint, x, n)
+            scope:Remove("glyph")
+            if not icon then return end
+            local entry = scope:Give(C.Maid.new(), "glyph")
+            local a = UI.new(entry, o)
+            local glyph = a.icon(node, icon, d(0, x, 0.5, -math.floor(n / 2)), n, tint or "Primary")
+            entry:Give(glyph)
+        end
         local arrow =
-            UI.centered(u.icon(u.box(trigger, "Line", 999, px(27, 27), d(1, -33, 0.5, -14)), "down", nil, 15))
+            UI.centered(u.icon(u.box(trigger, "Line", 999, px(27, 27), d(1, -35, 0.5, -14)), "down", nil, 15))
         local rotate = C.Motion.value(m, 0, "selection", function(x)
             arrow.Rotation = x
         end)
@@ -1424,10 +2764,36 @@ modules["Components.Dropdown"] = function()
             }, function(body, t, pop)
                 local view = t.box(body, nil, nil, d(1, -18, 1, -offset - 9), px(9, offset), "ScrollingFrame")
                 local empty = t.label(view, "No matches", "Sub", 14)
+                local hover = t.box(view, "White", "Pill", d(1, -5, 0, rowHeight - 3))
+                hover.BackgroundTransparency = 1
+                hover.ZIndex = 4
+                hover.Interactable = false
+                local entered = false
+                local slide = C.Motion.value(pop.maid, 0, "highlight", function(y)
+                    hover.Position = px(0, math.round(y))
+                end)
+                local alpha = C.Motion.value(pop.maid, 0, "fade", function(x)
+                    hover.BackgroundTransparency = 1 - 0.065 * x
+                end, true)
+                local function leave()
+                    entered = false
+                    alpha(0)
+                end
+                pop.maid:Connect(view.MouseLeave, leave)
+                pop.maid:Connect(view:GetPropertyChangedSignal("CanvasPosition"), leave)
                 local function make(s)
                     local a = UI.new(s.maid, o)
                     local b = a.box(s.frame, "Card", "Pill", nil, nil, "TextButton")
                     s.b = b
+                    local function highlight()
+                        if not s.index then return end
+                        slide((s.index - 1) * rowHeight, not entered)
+                        entered = true
+                        alpha(1)
+                    end
+                    s.maid:Connect(b.MouseEnter, highlight)
+                    s.maid:Connect(b.SelectionGained, highlight)
+                    s.maid:Connect(b.SelectionLost, leave)
                     s.mark = a.icon(b, "check", d(0, 9, 0.5, -8), 16, "Primary")
                     s.lock = a.icon(b, "lock", d(0, 9, 0.5, -8), 16, "Sub")
                     s.title = a.text(b, "", d(1, -120, 1, 0), px(31, 0), "Text", 14)
@@ -1446,12 +2812,21 @@ modules["Components.Dropdown"] = function()
                     s.b.BackgroundTransparency = if isOn and (not o.Compact or i == 1) then 0 else 0.80
                     s.b.Interactable = not e.Locked
                     s.title.Text = e.Title
+                    local icon = e.Icon or e.icon or o.ItemIcon
+                    local x = if icon then 37 else 14
+                    local right = if e.Locked or isOn then 32 else 9
+                    decorate(s.maid, s.b, icon, e.IconColor or e.Tint, 11, 17)
+                    s.lock.Position = d(1, -26, 0.5, -8)
+                    s.mark.Position = s.lock.Position
                     s.title.TextTransparency = if e.Locked then 0.45 else 0
                     s.lock.Visible = e.Locked == true
                     s.mark.Visible = isOn and not e.Locked
                     local badge = e.Badge or e.Desc or (e.Locked and "VIP")
                     s.badge.Visible = badge ~= nil and badge ~= false
                     s.caption.Text = badge or ""
+                    s.badge.Position = d(1, -right - 72, 0.5, -11)
+                    s.title.Position = px(x, 0)
+                    s.title.Size = d(1, -x - right - (if badge then 78 else 0), 1, 0)
                     s.badge.BackgroundColor3 = if e.Primary then theme.Mint else theme.Line
                     s.caption.TextColor3 = if e.Primary then theme.Surface else theme.Text
                 end
@@ -1494,6 +2869,14 @@ modules["Components.Dropdown"] = function()
         return c:Ready(function(v)
             local bucket = m:Give(C.Maid.new(), "chips")
             local a = UI.new(bucket, o)
+            local current = not multi and byId[v] or nil
+            local icon = (current and (current.Icon or current.icon)) or o.Icon
+            decorate(bucket, trigger, icon, if current then current.IconColor or current.Tint else "Sub", 12, 18)
+            local start = if icon then 39 else 14
+            face.Position = px(start, 0)
+            face.Size = d(1, -start - 46, 1, 0)
+            chips.Position = face.Position
+            chips.Size = face.Size
             local function title(id)
                 return if byId[id] then byId[id].Title else tostring(id)
             end
@@ -1506,16 +2889,19 @@ modules["Components.Dropdown"] = function()
                         break
                     end
                     local label = title(id)
+                    local item = byId[id]
+                    local extra = if item and item.Icon then 18 else 0
                     local chip = a.box(
                         chips,
                         "Tonal",
                         8,
-                        px(math.clamp((utf8.len(label) or 6) * 7 + 35, 52, 115), 24),
+                        px(math.clamp((utf8.len(label) or 6) * 7 + 35 + extra, 52, 135), 24),
                         nil,
                         nil,
                         "TagChip"
                     )
-                    a.text(chip, label, d(1, -27, 1, 0), px(8, 0), "Text", 13)
+                    if extra > 0 then a.icon(chip, item.Icon, px(6, 5), 14, item.IconColor or "Primary") end
+                    a.text(chip, label, d(1, -27 - extra, 1, 0), px(8 + extra, 0), "Text", 13)
                     a.iconButton(chip, "close", d(1, -23, 0.5, -11), 22, function()
                         choose(id)
                     end)
@@ -1718,6 +3104,268 @@ modules["Components.FilterChips"] = function()
     end
     return FilterChips
 end
+modules["Components.FloatingHUD"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local FloatingHUD = {}
+    function FloatingHUD.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "FloatingHUD", 38, o.Tags or {})
+        local u, m, root = c.u, c.m, c.Root
+        local status
+        local function paint()
+            if not status then return end
+            local tags = {}
+            for k, v in c.value do
+                table.insert(tags, tostring(k) .. "  " .. tostring(v))
+            end
+            table.sort(tags)
+            status.Text = table.concat(tags, "   ·   ")
+        end
+        local _, text = u.button(root, o.Title or "Show HUD", "High", "Primary", 13, nil, nil, function()
+            if c.panel then
+                c:Close()
+            else
+                c:Open()
+            end
+        end)
+        function c:SetTag(key, value)
+            local tags = self:Get()
+            tags[key] = value
+            self:Set(tags)
+        end
+        function c:Close()
+            m:Remove("hud")
+            c.panel = nil
+            status = nil
+            text.Text = o.Title or "Show HUD"
+        end
+        function c:Open()
+            if self.locked or self.panel then return end
+            local screen = root:FindFirstAncestorWhichIsA("ScreenGui")
+            if not screen then return end
+            local scope = m:Give(C.Maid.new(), "hud")
+            local a = UI.new(scope, o)
+            local panel = scope:Give(a.box(screen, "High", 18, px(o.Width or 253, 62), o.Position or px(18, 96)))
+            c.panel = panel
+            panel.ZIndex = 85
+            local label =
+                a.text(panel, o.Caption or o.Title or "Status", d(1, -64, 0, 22), px(14, 7), "Primary", 14, true)
+            status = a.text(panel, "", d(1, -29, 0, 20), px(14, 31), "Text", 13)
+            a.iconButton(panel, "close", d(1, -34, 0, 5), 28, function()
+                c:Close()
+            end, "Sub")
+            local drag = a.box(panel, nil, nil, d(1, -38, 1, 0))
+            drag.Active = true
+            local offset
+            UI.pointer(scope, drag, function(_, _, first, p)
+                local pointer = Vector2.new(p.X, p.Y)
+                if first then offset = pointer - panel.AbsolutePosition end
+                local position = pointer - offset - screen.AbsolutePosition
+                local size = screen.AbsoluteSize - panel.AbsoluteSize
+                panel.Position = px(
+                    math.clamp(position.X, 0, math.max(0, size.X)),
+                    math.clamp(position.Y, 0, math.max(0, size.Y))
+                )
+            end)
+            function self:SetTitle(value)
+                label.Text = value
+            end
+            text.Text = "Hide HUD"
+            paint()
+        end
+        function c:SetVisible(on)
+            if on then
+                self:Open()
+            else
+                self:Close()
+            end
+        end
+        if o.Opened then c:Open() end
+        return c:Ready(paint)
+    end
+    return FloatingHUD
+end
+modules["Components.GradientEditor"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local GradientEditor = {}
+    function GradientEditor.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "GradientEditor", 139, { "#CEC0ED", "#80CBC4", 0 })
+        local u, m, root = c.u, c.m, c.Root
+        local contrast = o.Contrast
+        local box = u.box(root, "High", 14)
+        u.text(
+            box,
+            o.Title or (if contrast then "Text contrast" else "Gradient"),
+            d(1, -105, 0, 24),
+            px(12, 7),
+            "Text",
+            14,
+            true
+        )
+        local preview = u.box(box, "White", 10, d(1, -24, 0, 39), px(12, 36))
+        local status =
+            u.text(box, "", px(98, 21), d(1, -110, 0, 8), "Primary", 13, true, Enum.TextXAlignment.Right)
+        local graphic
+        if contrast then
+            graphic = u.label(preview, o.Sample or "Sample text", "Text", 15, true)
+        else
+            graphic = UI.create("UIGradient", preview, {})
+        end
+        local fields = {}
+        for i = 1, 2 do
+            local field = u.box(
+                box,
+                "Card",
+                10,
+                d(0.5, -35, 0, 32),
+                d((i - 1) * 0.5, if i == 1 then 12 else -15, 0, 89),
+                "TextBox"
+            )
+            field.TextXAlignment = Enum.TextXAlignment.Center
+            field.TextSize = 13
+            fields[i] = field
+            m:Connect(field.FocusLost, function()
+                local value = c:Get()
+                if not field.Text:match("^#?%x%x%x%x%x%x$") then
+                    field.Text = value[i]
+                    return
+                end
+                value[i] = field.Text
+                c:Change(value)
+            end)
+        end
+        u.iconButton(box, "reset", d(1, -39, 0, 89), 30, function()
+            local a, b, angle = table.unpack(c.value)
+            c:Change({ b, a, angle })
+        end, "Primary", "Card")
+        if not contrast then
+            preview.Active = true
+            UI.pointer(m, preview, function(x, y)
+                local v = c:Get()
+                v[3] = (
+                    math.round(
+                        math.deg(
+                            math.atan2((y - 0.5) * preview.AbsoluteSize.Y, (x - 0.5) * preview.AbsoluteSize.X)
+                        )
+                    ) + 360
+                ) % 360
+                c:Change(v)
+            end)
+        end
+        local function lum(color)
+            local function channel(v)
+                return if v <= 0.04045 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
+            end
+            return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B)
+        end
+        return c:Ready(function(v)
+            for i, field in fields do
+                field.Text = v[i]
+            end
+            local a, b = Color3.fromHex(v[1]), Color3.fromHex(v[2])
+            if contrast then
+                u.bind(preview, "BackgroundColor3", a)
+                u.bind(graphic, "TextColor3", b)
+                local x, y = lum(a), lum(b)
+                c.Ratio = (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05)
+                status.Text = string.format("%.2f to 1", c.Ratio)
+                u.bind(status, "TextColor3", if c.Ratio >= 4.5 then "Mint" else "Amber")
+            else
+                graphic.Color = ColorSequence.new(a, b)
+                graphic.Rotation = v[3]
+                status.Text = v[3] .. "°"
+            end
+        end, function(v)
+            local function color(x)
+                if typeof(x) == "Color3" then x = x:ToHex() end
+                assert(x:match("^#?%x%x%x%x%x%x$"), "Expected six hex digits")
+                return "#" .. x:gsub("^#", ""):upper()
+            end
+            return { color(v[1]), color(v[2]), (tonumber(v[3]) or 0) % 360 }
+        end)
+    end
+    return GradientEditor
+end
+modules["Components.History"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local History = {}
+    function History.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "History", 132, o.Text or "")
+        local u, m, root = c.u, c.m, c.Root
+        local box = u.box(root, "High", 14)
+        u.text(box, o.Title or "Revision history", d(1, -95, 0, 22), px(12, 9), "Text", 14, true)
+        local count = u.text(box, "", px(70, 22), d(1, -83, 0, 9), "Primary", 13, false, Enum.TextXAlignment.Right)
+        local input = u.box(box, "Card", 12, d(1, -20, 0, 35), px(10, 37), "TextBox")
+        UI.create("UIPadding", input, { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) })
+        input.PlaceholderText = o.Placeholder or "Edit and save a revision"
+        local stack = { tostring(c.value) }
+        local current = 1
+        local limit = math.max(2, o.Limit or 20)
+        local function step(direction)
+            if c.locked then return end
+            current = math.clamp(current + direction, 1, #stack)
+            c:Change(stack[current])
+        end
+        function c:Undo()
+            step(-1)
+        end
+        function c:Redo()
+            step(1)
+        end
+        function c:Commit(text)
+            if text ~= stack[current] then
+                for i = #stack, current + 1, -1 do
+                    stack[i] = nil
+                end
+                table.insert(stack, text)
+                if #stack > limit then table.remove(stack, 1) end
+                current = #stack
+            end
+            self:Change(text)
+        end
+        local undo = u.button(box, "Undo", "Card", "Sub", 15, d(0.33, -12, 0, 32), px(10, 86), function()
+            c:Undo()
+        end)
+        local redo = u.button(box, "Redo", "Card", "Sub", 15, d(0.33, -9, 0, 32), d(0.33, 3, 0, 86), function()
+            c:Redo()
+        end)
+        u.button(box, "Save", "Primary", "Ink", 15, d(0.34, -10, 0, 32), d(0.66, 0, 0, 86), function()
+            c:Commit(input.Text)
+        end)
+        m:Connect(input.FocusLost, function(enter)
+            if enter then c:Commit(input.Text) end
+        end)
+        return c:Ready(function(v)
+            if v ~= stack[current] then
+                stack = { v }
+                current = 1
+            end
+            count.Text = current .. " / " .. #stack
+            input.Text = v
+            undo.Interactable = current > 1
+            redo.Interactable = current < #stack
+            undo.BackgroundTransparency = if current > 1 then 0 else 0.7
+            redo.BackgroundTransparency = if current < #stack then 0 else 0.7
+        end, function(v)
+            return tostring(v)
+        end)
+    end
+    return History
+end
 modules["Components.HorizontalTabs"] = function()
     local SegmentedControl = getModule("Components.SegmentedControl")
     return {
@@ -1731,6 +3379,169 @@ modules["Components.HorizontalTabs"] = function()
             return control
         end,
     }
+end
+modules["Components.ImageCard"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local ImageCard = {}
+    function ImageCard.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "ImageCard", o.ImageHeight or 164, o.Image or "")
+        local u, root = c.u, c.Root
+        local card = u.box(root, "High", 14)
+        local image = u.box(card, nil, 12, d(1, -12, 1, o.Title and -43 or -12), px(6, 6), "ImageLabel")
+        image.ScaleType = o.ScaleType or Enum.ScaleType.Fit
+        image.ImageTransparency = o.Transparency or 0
+        if o.Title then u.text(card, o.Title, d(1, -24, 0, 22), d(0, 12, 1, -29), "Text", 14, true) end
+        function c:SetHeight(h)
+            root.Size = d(root.Size.X.Scale, root.Size.X.Offset, 0, h)
+        end
+        function c:SetSize(w, h)
+            root.Size = px(w, h)
+        end
+        if o.OnClick then
+            local b = u.box(card, nil, 14, nil, nil, "TextButton")
+            u.tap(b, function()
+                o.OnClick(c.value)
+            end, 0.985)
+        end
+        return c:Ready(function(v)
+            image.Image = v
+        end, function(v)
+            return if tonumber(v) then "rbxassetid://" .. v else tostring(v)
+        end)
+    end
+    return ImageCard
+end
+modules["Components.ImageCarousel"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local ImageCarousel = {}
+    function ImageCarousel.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "ImageCarousel", o.ImageHeight or 181, 1)
+        local u, m, root = c.u, c.m, c.Root
+        local items = o.Items or o.Images or {}
+        local card = u.box(root, "High", 14)
+        local pane = u.box(card, nil, nil, d(1, -12, 1, -47), px(6, 6))
+        pane.ClipsDescendants = true
+        local layers = {}
+        for i = 1, 2 do
+            local image = u.box(pane, nil, 10, nil, nil, "ImageLabel")
+            image.ScaleType = o.ScaleType or Enum.ScaleType.Fit
+            image.ImageTransparency = 1
+            layers[i] = {
+                image = image,
+                fade = C.Motion.value(m, 1, "fade", function(x)
+                    image.ImageTransparency = x
+                end, true),
+            }
+        end
+        local index = 2
+        local caption = u.text(card, "", d(1, -96, 0, 27), d(0, 14, 1, -35), "Text", 14, true)
+        for _, sign in { -1, 1 } do
+            u.iconButton(
+                card,
+                if sign == 1 then "next" else "back",
+                d(1, if sign == 1 then -40 else -73, 1, -37),
+                30,
+                function()
+                    c:Change(c.value + sign)
+                end,
+                "Text",
+                "Card"
+            )
+        end
+        function c:SetHeight(h)
+            root.Size = d(root.Size.X.Scale, root.Size.X.Offset, 0, h)
+        end
+        function c:SetSize(w, h)
+            root.Size = px(w, h)
+        end
+        return c:Ready(function(v, snap)
+            local raw = items[v]
+            if not raw then
+                caption.Text = "No images"
+                return
+            end
+            local item = if type(raw) == "table" then raw else { Image = raw }
+            local src = item.Image or item.Id
+            layers[index].fade(1, snap)
+            index = 3 - index
+            layers[index].image.Image = if tonumber(src) then "rbxassetid://" .. src else tostring(src)
+            layers[index].fade(0, snap)
+            caption.Text = v .. " / " .. #items .. "    " .. (item.Title or "")
+        end, function(v)
+            return (math.round(v) - 1) % math.max(1, #items) + 1
+        end)
+    end
+    return ImageCarousel
+end
+modules["Components.ImageCompare"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local ImageCompare = {}
+    function ImageCompare.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "ImageCompare", 165, 0.5)
+        local u, m, root = c.u, c.m, c.Root
+        local frame = u.box(root, "High", 12)
+        local field = u.box(frame, nil, nil, d(1, -22, 1, -40), px(11, 10))
+        local function layer(parent, id)
+            local image = u.box(parent, nil, 9, nil, nil, "ImageLabel")
+            image.ScaleType = o.ScaleType or Enum.ScaleType.Crop
+            image.Image = if tonumber(id) then "rbxassetid://" .. id else id or ""
+            return image
+        end
+        layer(field, o.After)
+        local clip = u.box(field, nil, nil)
+        clip.ClipsDescendants = true
+        local before = layer(clip, o.Before)
+        local line = u.box(field, "Primary", 1, d(0, 2, 1, 0))
+        line.AnchorPoint = Vector2.new(0.5, 0)
+        local knob = UI.centered(u.box(line, "Primary", 999, px(23, 23)))
+        u.icon(knob, "back", px(0, 5), 13, "Ink")
+        u.icon(knob, "next", px(10, 5), 13, "Ink")
+        u.text(frame, o.BeforeLabel or "Before", d(0.45, 0, 0, 22), d(0, 11, 1, -27), "Sub", 13)
+        u.text(
+            frame,
+            o.AfterLabel or "After",
+            d(0.45, 0, 0, 22),
+            d(0.55, -11, 1, -27),
+            "Sub",
+            13,
+            false,
+            Enum.TextXAlignment.Right
+        )
+        local hit = u.box(field, nil, nil, nil, nil, "TextButton")
+        UI.pointer(m, hit, function(x)
+            c:Change(x)
+        end)
+        m:Connect(hit.InputBegan, function(i)
+            if i.KeyCode == Enum.KeyCode.Left then
+                c:Change(c.value - 0.05)
+            elseif i.KeyCode == Enum.KeyCode.Right then
+                c:Change(c.value + 0.05)
+            end
+        end)
+        return c:Ready(function(v)
+            clip.Size = d(v, 0, 1, 0)
+            before.Size = d(1 / math.max(v, 0.001), 0, 1, 0)
+            line.Position = d(v, 0, 0, 0)
+        end, function(v)
+            return math.clamp(v, 0, 1)
+        end)
+    end
+    return ImageCompare
 end
 modules["Components.InlineAlert"] = function()
     --!optimize 2
@@ -1785,7 +3596,10 @@ modules["Components.Input"] = function()
             elseif limit or password or o.Error or o.Prefix then o.PrefixWidth or 62
             else 13
         local right = 10
-        local copy = o.Copy ~= false and not search
+        local copy = o.Copy ~= false
+            and not search
+            and (C.Host.clipboard or o.CopyText)
+            and (not password or o.Copy == true)
         local suffix = o.Suffix
         local showing = not password
         local mask, box
@@ -1800,9 +3614,10 @@ modules["Components.Input"] = function()
                 true
             )
         end
+        local copyButton
         if copy or search or o.Error then
             right += 29
-            u.iconButton(
+            copyButton = u.iconButton(
                 field,
                 if search or o.Error then "close" else "copy",
                 d(1, -34, if multiline then 0 else 0.5, if multiline then 6 else -14),
@@ -1810,8 +3625,15 @@ modules["Components.Input"] = function()
                 function()
                     if search or o.Error then
                         c:Change("")
-                    else
-                        c:Copy()
+                    elseif c:Copy() then
+                        copyButton.BackgroundTransparency = 0.45
+                        u.bind(copyButton, "BackgroundColor3", "Mint")
+                        m:Give(
+                            task.delay(0.6, function()
+                                copyButton.BackgroundTransparency = 1
+                            end),
+                            "copy"
+                        )
                     end
                 end,
                 "Sub"
@@ -1854,14 +3676,7 @@ modules["Components.Input"] = function()
             if not self.locked then box:CaptureFocus() end
         end
         function c:Copy()
-            if o.CopyText then return o.CopyText(c.value) end
-            if password then
-                showing = true
-                c.render(c.value, true)
-            end
-            box:CaptureFocus()
-            box.CursorPosition = #box.Text + 1
-            box.SelectionStart = 1
+            return C.Host.copy(c.value, o.CopyText)
         end
         function c:SetError(message)
             o.Error = message
@@ -1929,37 +3744,83 @@ end
 modules["Components.Keybind"] = function()
     --!optimize 2
     local C = getModule("Core.Control")
-    local UI = C.UI
-    local px, d = UI.px, UI.d
-
+    local B = getModule("Core.Bindings")
+    local px, d = C.UI.px, C.UI.d
     local Keybind = {}
     function Keybind.new(parent, options)
         local o = options or {}
-        local c = C.new(parent, o, "Keybind", 38, "F")
+        local c = C.new(parent, o, "Keybind", 64, "Unbound")
         local u, m, root = c.u, c.m, c.Root
-        local input = game:GetService("UserInputService")
-        local listen = false
-        local _, label = u.button(root, "", "High", "Text", 999, nil, nil, function()
-            listen = true
-            c.render()
+        local row = u.box(root, "High", "Row")
+        local title = u.text(row, o.Title or "Shortcut", d(1, -151, 0, 20), px(13, 10), "Text", 15, true)
+        local hint = u.text(row, "", d(1, -24, 0, 18), px(13, 36), "Sub", 12)
+        local binding = o.Controller
+            or B.register(m, {
+                Value = c.value,
+                Mode = o.Mode,
+                Title = o.Title,
+                Group = o.Group,
+                OnPress = o.OnPress,
+                OnRelease = o.OnRelease,
+                Enabled = function()
+                    return not c.locked and (o.Global ~= false or C.Motion.visible(root))
+                end,
+                Change = function(value)
+                    c:Change(value)
+                end,
+            })
+        c.binding = binding
+        local b, label = u.button(row, "", "Tonal", "Text", 9, px(103, 27), d(1, -142, 0, 7), function()
+            binding:listen()
         end)
-        local function refresh()
-            label.Text = if listen
-                then "Press any key..."
-                else (o.Title or "Keybind") .. "   [ " .. c.value .. " ]"
+        local clear = u.iconButton(row, "close", d(1, -35, 0, 7), 26, function()
+            c:Clear()
+        end, "Sub")
+        function c:Listen()
+            if not self.locked then binding:listen() end
         end
-        m:Connect(input.InputBegan, function(i, processed)
-            if c.locked or i.UserInputType ~= Enum.UserInputType.Keyboard then return end
-            if listen then
-                listen = false
-                if i.KeyCode ~= Enum.KeyCode.Escape then c:Change(i.KeyCode.Name) end
-                refresh()
-            elseif i.KeyCode.Name == c.value and not processed and o.OnPress then
-                o.OnPress(i.KeyCode)
-            end
+        function c:Clear()
+            binding:cancel()
+            binding.change("Unbound")
+        end
+        local function draw(msg)
+            local waiting = binding:listening()
+            label.Text = if waiting then "Press keys..." else binding.value
+            label.TextSize = if #label.Text > 12 then 12 else 14
+            clear.Visible = not waiting and binding.value ~= "Unbound"
+            title.TextTransparency = if c.locked then 0.55 else 0
+            local mode = if binding.mode == "Toggle"
+                then (if binding.on then "Toggle on" else "Toggle off")
+                else binding.mode
+            hint.Text = msg
+                or (
+                    if waiting
+                        then "Esc to cancel  ·  Backspace to clear"
+                        else mode .. "  ·  Click the key to change"
+                )
+            u.bind(hint, "TextColor3", if msg then "Coral" else "Sub")
+            u.bind(b, "BackgroundColor3", if waiting or binding.on then "Primary" else "Tonal")
+            u.bind(label, "TextColor3", if waiting or binding.on then "Ink" else "Text")
+        end
+        m:Connect(binding.Changed, draw)
+        m:Connect(root:GetPropertyChangedSignal("Interactable"), function()
+            if not root.Interactable then binding:cancel() end
         end)
-        return c:Ready(refresh, function(v)
-            return if typeof(v) == "EnumItem" then v.Name else tostring(v)
+        C.Motion.watch(m, root, function()
+            if not C.Motion.visible(root) then binding:cancel() end
+        end)
+        return c:Ready(function(v)
+            if binding.value ~= v then
+                local ok, msg = binding:set(v)
+                if not ok then
+                    c.value = binding.value
+                    draw(msg)
+                    return
+                end
+            end
+            draw()
+        end, function(v)
+            return B.format(v) or binding.value
         end)
     end
     return Keybind
@@ -1992,6 +3853,176 @@ modules["Components.KeySystem"] = function()
         end,
     }
 end
+modules["Components.KeyValueTable"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local Virtual = getModule("Core.VirtualScroller")
+    local KeyValueTable = {}
+    function KeyValueTable.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "KeyValueTable", o.ViewHeight or 146, o.Rows or {})
+        local u, m, root = c.u, c.m, c.Root
+        local view = u.box(root, nil, nil, nil, nil, "ScrollingFrame")
+        local function make(s)
+            local a = UI.new(s.maid, o)
+            local line = a.box(s.frame, "High", 10)
+            s.key = a.text(line, "", d(0.49, -13, 1, 0), px(12, 0), "Sub", 14)
+            s.val =
+                a.text(line, "", d(0.51, -15, 1, 0), d(0.49, 3, 0, 0), "Text", 14, true, Enum.TextXAlignment.Right)
+        end
+        local rows = {}
+        local update = Virtual.new(m, view, 34, make, function(s, i)
+            s.key.Text = tostring(rows[i][1])
+            s.val.Text = tostring(rows[i][2])
+        end)
+        function c:SetRows(values)
+            return self:Set(values)
+        end
+        function c:UpdateRow(key, value)
+            local nextRows = table.clone(rows)
+            for i, r in rows do
+                if key == r[1] then
+                    nextRows[i] = { key, value }
+                    return self:Set(nextRows)
+                end
+            end
+            table.insert(nextRows, { key, value })
+            return self:Set(nextRows)
+        end
+        return c:Ready(function(v)
+            table.clear(rows)
+            for k, item in v do
+                if type(item) == "table" then
+                    table.insert(
+                        rows,
+                        { item.Key or item[1] or k, if item.Value ~= nil then item.Value else item[2] }
+                    )
+                else
+                    table.insert(rows, { k, item })
+                end
+            end
+            if #v == 0 then
+                table.sort(rows, function(a, b)
+                    return tostring(a[1]) < tostring(b[1])
+                end)
+            end
+            update(#rows)
+        end)
+    end
+    return KeyValueTable
+end
+modules["Components.Link"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local Link = {}
+    function Link.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Link", 46, o.Url or o.URL or "")
+        local u, root = c.u, c.Root
+        if not o.Open and not o.Callback and not o.CopyText and C.Host.clipboard then o.CopyText = C.Host.copy end
+        local action = o.Open or o.CopyText or o.Callback
+        local row = u.box(root, "High", 12, nil, nil, "TextButton")
+        local caption = u.text(row, "", d(1, -50, 0, 18), px(12, 5), "Primary", 14, true)
+        local address = u.text(row, "", d(1, -50, 0, 16), px(12, 24), "Sub", 12)
+        u.icon(row, if o.CopyText then "copy" else "next", d(1, -30, 0.5, -9), 18, "Primary")
+        u.tap(row, function()
+            if action then action(c.value) end
+        end, 0.985)
+        if not action then c.locked = true end
+        return c:Ready(function(v)
+            caption.Text = o.Title or (if o.CopyText then "Copy link" else "Open link")
+            address.Text = v
+        end, function(v)
+            return tostring(v)
+        end)
+    end
+    return Link
+end
+modules["Components.LiveGraph"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local Scheduler = getModule("Core.Scheduler")
+    local LiveGraph = {}
+    function LiveGraph.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "LiveGraph", 130, o.Values or {})
+        local u, m, root = c.u, c.m, c.Root
+        local box = u.box(root, "High", 14)
+        u.text(box, o.Title or "Samples", d(1, -100, 0, 24), px(12, 8), "Text", 14, true)
+        local value = u.text(box, "", px(88, 24), d(1, -100, 0, 8), "Primary", 14, true, Enum.TextXAlignment.Right)
+        local plot = u.box(box, nil, nil, d(1, -26, 1, -54), px(13, 40))
+        for i = 0, 3 do
+            u.box(plot, "Line", nil, d(1, 0, 0, 1), d(0, 0, i / 3, 0))
+        end
+        local path = UI.create("Path2D", plot, { Thickness = 2 })
+        u.bind(path, "Color3", o.Color or "Primary")
+        local limit = math.clamp(o.Limit or 36, 2, math.min(path:GetMaxControlPoints(), 100))
+        local points = table.create(limit)
+        local function refresh(v)
+            local n = #v
+            value.Text = if n > 0 then string.format("%.1f", v[n]) .. (o.Suffix or "") else ""
+            path.Visible = n > 1
+            if n < 2 then return end
+            local low, high = math.huge, -math.huge
+            for _, sample in v do
+                low = math.min(low, sample)
+                high = math.max(high, sample)
+            end
+            low = o.Min or low
+            high = o.Max or high
+            table.clear(points)
+            for i, x in v do
+                local y = if high == low then 0.5 else math.clamp((x - low) / (high - low), 0, 1)
+                points[i] = Path2DControlPoint.new(UDim2.fromScale((i - 1) / (n - 1), 1 - y))
+            end
+            path:SetControlPoints(points)
+        end
+        function c:Push(v: number)
+            if self.dead or type(v) ~= "number" or math.abs(v) >= math.huge or v ~= v then return end
+            if #self.value >= limit then table.remove(self.value, 1) end
+            table.insert(self.value, v)
+            refresh(self.value)
+        end
+        if o.Sample then
+            local elapsed, frames = 0, 0
+            local job = Scheduler.new(function(dt)
+                elapsed += dt
+                frames += 1
+                if elapsed >= math.max(0.08, o.Interval or 0.25) then
+                    c:Push(o.Sample(elapsed, frames))
+                    elapsed = 0
+                    frames = 0
+                end
+                return false
+            end)
+            m:Give(function()
+                Scheduler.stop(job)
+            end)
+            C.Motion.watch(m, root, function()
+                if C.Motion.visible(root) then
+                    Scheduler.start(job)
+                else
+                    Scheduler.stop(job)
+                end
+            end)
+        end
+        return c:Ready(refresh, function(v)
+            local result = {}
+            for i = math.max(1, #v - limit + 1), #v do
+                if type(v[i]) == "number" then table.insert(result, v[i]) end
+            end
+            return result
+        end)
+    end
+    return LiveGraph
+end
 modules["Components.LuaTextarea"] = function()
     local Input = getModule("Components.Input")
     return {
@@ -2019,6 +4050,647 @@ modules["Components.ModeSwitcher"] = function()
             return control
         end,
     }
+end
+modules["Components.MusicPlayer"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local Lib = getModule("Core.AudioLibrary")
+    local Virtual = getModule("Core.VirtualScroller")
+    local UI = C.UI
+    local Http = game:GetService("HttpService")
+    local px, d = UI.px, UI.d
+    local Player = {}
+    local function clock(seconds)
+        return string.format("%d:%02d", math.floor(seconds / 60), math.floor(seconds % 60))
+    end
+    function Player.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "MusicPlayer", 425, "[]")
+        local u, m = c.u, c.m
+        local body = u.box(c.Root, "Card", "Card")
+        local frame = u.box(body, nil, nil, d(1, -28, 1, -24), px(14, 12))
+        local data, encoded = Lib.decode(c.value), c.value
+        local rows, results = {}, {}
+        local view = "Roblox"
+        local queryToken = 0
+        local queued = {}
+        local current, playing, pending = nil, false, false
+        local queueIndex, elapsed, length = 0, 0, 0
+        local loadToken = 0
+        local bridge = o.Companion == true and type(o.Request) == "function"
+        local sound = m:Give(Instance.new("Sound"))
+        sound.Name = "PolymorphMusic"
+        sound.Volume = data.volume
+        sound.Parent = game:GetService("SoundService")
+        local refresh, chooseView, updateRows, play, pause
+        local right = Enum.TextXAlignment.Right
+        u.text(frame, o.Title or "Music", d(1, -154, 0, 29), nil, "Text", 18, true)
+        local _, lists = u.button(frame, "", "High", "Primary", 13, px(146, 29), d(1, -146, 0, 0), function()
+            c:Lists()
+        end)
+        local tabs = u.box(frame, "Surface", 14, d(1, 0, 0, 35), px(0, 39))
+        local indicator = u.box(tabs, "Tonal", 11, d(0.25, -6, 1, -6), px(3, 3))
+        local move = C.Motion.value(m, 0, "selection", function(x)
+            indicator.Position = d(x, 3, 0, 3)
+        end)
+        local modes = { "Roblox", "YouTube", "Playlist", "Liked" }
+        for i, name in modes do
+            u.button(tabs, name, nil, "Text", 11, d(0.25, 0, 1, 0), d((i - 1) / 4, 0, 0, 0), function()
+                chooseView(name)
+            end)
+        end
+        local box = u.box(frame, "High", 14, d(1, -83, 0, 36), px(0, 84))
+        u.icon(box, "search", px(10, 9), 17, "Sub")
+        local input = u.box(box, nil, nil, d(1, -45, 1, 0), px(34, 0), "TextBox")
+        input.TextSize = 14
+        local _, find = u.button(frame, "Search", "Primary", "Ink", 14, px(76, 36), d(1, -76, 0, 84), function()
+            c:Search(input.Text)
+        end)
+        local note = u.text(frame, "", d(1, -2, 0, 22), px(1, 126), "Sub", 13)
+        local connect, connectLabel
+        connect, connectLabel = u.button(
+            frame,
+            "Connect",
+            "High",
+            "Primary",
+            11,
+            px(100, 24),
+            d(1, -100, 0, 124),
+            function()
+                if bridge then
+                    if current and current.source == "YouTube" then pause() end
+                    bridge = false
+                    connectLabel.Text = "Connect"
+                    note.Text = "Companion off"
+                    return
+                end
+                c:Show(c.Root, { Kind = "dialog", Width = 388, Height = 174 }, function(bodyHost, t, pop)
+                    t.text(bodyHost, "Connect YouTube", d(1, -32, 0, 30), px(16, 12), "Text", 17, true)
+                    local desc = t.text(
+                        bodyHost,
+                        "Start tools/music.py on this computer. Searches and playback controls will go to 127.0.0.1:8765.",
+                        d(1, -32, 0, 60),
+                        px(16, 46),
+                        "Sub",
+                        14
+                    )
+                    desc.TextWrapped = true
+                    t.button(bodyHost, "Cancel", "Card", "Text", 14, px(94, 35), d(1, -223, 1, -51), function()
+                        pop:Close()
+                    end)
+                    t.button(bodyHost, "Connect", "Primary", "Ink", 14, px(103, 35), d(1, -117, 1, -51), function()
+                        local state, err = Lib.command(o.Request, "status")
+                        if pop.closed or c.dead then return end
+                        if not state then
+                            desc.Text = err
+                            return
+                        end
+                        bridge = true
+                        connectLabel.Text = "Disconnect"
+                        note.Text = if state.search then "YouTube connected" else "Search copies a YouTube URL"
+                        pop:Close()
+                    end)
+                end)
+            end
+        )
+        local viewport = u.box(frame, nil, nil, d(1, 0, 1, -273), px(0, 153), "ScrollingFrame")
+        local suggestions = u.box(frame, nil, nil, d(1, 0, 1, -273), px(0, 153))
+        local suggestTitle = u.label(suggestions, "Try a search", "Sub", 14)
+        suggestTitle.Size = d(1, 0, 0, 22)
+        suggestTitle.Position = d(0, 0, 0.5, -32)
+        local choices = UI.centered(u.box(suggestions, nil, nil, d(1, -12, 0, 32)))
+        choices.Position = d(0.5, 0, 0.5, 14)
+        UI.create("UISizeConstraint", choices, { MaxSize = Vector2.new(345, 32) })
+        for i, term in { "Lo-fi", "Ambient", "Jazz" } do
+            u.button(choices, term, "High", "Primary", 13, d(1 / 3, -6, 1, 0), d((i - 1) / 3, 3, 0, 0), function()
+                input.Text = term
+                c:Search(term)
+            end)
+        end
+        local info = u.box(frame, "High", 15, d(1, 0, 0, 111), d(0, 0, 1, -111))
+        local now = u.text(info, "Nothing playing", d(1, -111, 0, 25), px(12, 7), "Text", 15, true)
+        local time = u.text(info, "", px(90, 25), d(1, -102, 0, 7), "Sub", 12, false, right)
+        local track = u.box(info, nil, nil, d(1, -30, 0, 21), px(15, 32), "TextButton")
+        local rail = UI.centered(u.box(track, "Line", "Pill", d(1, 0, 0, 4)))
+        local progress = u.box(rail, "Primary", "Pill", d(0, 0, 1, 0))
+        local controls = u.box(info, nil, nil, d(1, -20, 0, 40), px(10, 59))
+        u.iconButton(controls, "back", px(0, 2), 35, function()
+            c:Skip(-1)
+        end)
+        local _, toggle = u.button(controls, "Play", "Primary", "Ink", "Pill", px(75, 35), px(38, 2), function()
+            if playing then
+                pause()
+            elseif current and not pending then
+                play(current, true)
+            elseif not pending and rows[1] then
+                c:Play(1)
+            elseif not pending then
+                note.Text = "Select a track first"
+            end
+        end)
+        u.iconButton(controls, "next", px(116, 2), 35, function()
+            c:Skip(1)
+        end)
+        local volume = u.box(controls, nil, nil, d(1, -163, 1, 0), px(163, 0), "TextButton")
+        local loud = u.text(volume, "", d(1, 0, 0, 17), nil, "Sub", 12, false, right)
+        local vbase = u.box(volume, "Line", 999, d(1, 0, 0, 5), px(0, 26))
+        local vfill = u.box(vbase, "Primary", 999, d(0, 0, 1, 0))
+        local thumb = u.box(vbase, "Primary", 999, px(11, 11))
+        thumb.AnchorPoint = UI.center
+
+        -- Display recent Roblox loudness samples. YouTube audio never enters the game.
+        local meter = u.box(info, nil, nil, px(31, 20), px(13, 9))
+        local levels = table.create(6, 0)
+        local bars = {}
+        for index = 1, 6 do
+            local b = u.box(meter, "Primary", 2, px(3, 2), d(0, (index - 1) * 5, 0.5, 0))
+            b.AnchorPoint = Vector2.new(0, 0.5)
+            bars[index] = b
+        end
+        local delta = 0
+        local meterOn = C.Motion.loop(m, meter, function(dt)
+            delta += dt
+            if delta < 0.06 then return end
+            delta = 0
+            for i = 1, 5 do
+                levels[i] = levels[i + 1]
+            end
+            levels[6] = math.clamp(sound.PlaybackLoudness / 450, 0, 1)
+            for i, b in bars do
+                b.Size = px(3, math.round(2 + 16 * levels[i]))
+            end
+        end, false)
+        local function layoutMeter()
+            local on = playing and current and current.source == "Roblox" and not C.Motion.reduced
+            meter.Visible = on == true
+            meterOn(meter.Visible)
+            now.Size = d(1, if on then -145 else -111, 0, 25)
+            now.Position = px(if on then 46 else 12, 7)
+        end
+        layoutMeter()
+        m:Connect(C.Motion.Changed, layoutMeter)
+
+        local function drawTime()
+            time.Text = if length > 0 then clock(elapsed) .. " / " .. clock(length) else ""
+            progress.Size = d(if length > 0 then math.clamp(elapsed / length, 0, 1) else 0, 0, 1, 0)
+            toggle.Text = if pending then "Loading" elseif playing then "Pause" else "Play"
+        end
+        local function drawVolume()
+            sound.Volume = data.volume
+            vfill.Size = d(data.volume, 0, 1, 0)
+            thumb.Position = d(data.volume, 0, 0.5, 0)
+            loud.Text = "Volume " .. math.round(data.volume * 100) .. "%"
+        end
+        local function save()
+            local value = Http:JSONEncode(data)
+            if #value > 49152 then
+                data = Lib.decode(encoded)
+                note.Text = "Music library full · remove a track"
+                refresh(false)
+                return false
+            end
+            encoded = value
+            c:Change(value)
+            return true
+        end
+        local function link(url)
+            if o.CopyText then
+                local ok, done = pcall(o.CopyText, url)
+                if ok and done ~= false then
+                    note.Text = "Copied · open the link in your browser"
+                    return
+                end
+            end
+            input.Text = url
+            note.Text = "Clipboard unavailable. The browser link is in the field."
+        end
+        local function command(op, value)
+            if not bridge then return nil end
+            local state, err = Lib.command(o.Request, op, value)
+            if not state and not c.dead then note.Text = err end
+            return state
+        end
+        local function rowAction(t, like)
+            if not t or c.locked then return end
+            local changed = Lib.toggle(data, t, like)
+            note.Text = if like
+                then (if changed.liked then "Liked" else "Removed from Liked")
+                else (if changed.inLists[data.active] then "Added to " else "Removed from ") .. data.active
+            save()
+        end
+        local function make(s)
+            local a = UI.new(s.maid, o)
+            local line = a.box(s.frame, "High", 11)
+            local playButton = a.box(line, nil, 11, d(1, -102, 1, 0), nil, "TextButton")
+            a.icon(playButton, "play", px(9, 12), 17, "Primary")
+            s.title = a.text(playButton, "", d(1, -36, 0, 19), px(32, 3), "Text", 14, true)
+            s.artist = a.text(playButton, "", d(1, -36, 0, 16), px(32, 22), "Sub", 12)
+            a.tap(playButton, function()
+                c:Play(s.index)
+            end, 0.985)
+            local _, like = a.button(line, "Like", nil, "Primary", 10, px(58, 32), d(1, -101, 0.5, -16), function()
+                rowAction(rows[s.index], true)
+            end)
+            s.like = like
+            local _, add = a.button(line, "+", "Card", "Primary", 11, px(32, 30), d(1, -39, 0.5, -15), function()
+                rowAction(rows[s.index], false)
+            end)
+            s.add = add
+        end
+        local function bind(s, index)
+            local t = rows[index]
+            local saved = Lib.find(data, t)
+            s.title.Text = t.name
+            s.artist.Text = if t.artist ~= "" then t.source .. " · " .. t.artist else t.source .. " · " .. t.id
+            s.add.Text = if saved and saved.inLists[data.active] then "−" else "+"
+            s.like.Text = if saved and saved.liked then "Liked" else "Like"
+        end
+        updateRows = Virtual.new(m, viewport, 46, make, bind)
+        refresh = function(reset)
+            lists.Text = data.active .. "   ›"
+            table.clear(rows)
+            local localMode = view == "Playlist" or view == "Liked"
+            if localMode then
+                local term = input.Text:lower()
+                for _, t in ipairs(data.items) do
+                    local belongs = if view == "Liked" then t.liked else t.inLists[data.active]
+                    if belongs and (t.name .. " " .. t.artist .. " " .. t.id):lower():find(term, 1, true) then
+                        table.insert(rows, t)
+                    end
+                end
+            else
+                for _, t in ipairs(results[view] or {}) do
+                    table.insert(rows, t)
+                end
+            end
+            suggestions.Visible = not localMode and #rows == 0
+            suggestTitle.Text = if results[view] then "No results · try another search" else "Try a search"
+            updateRows(#rows, reset)
+        end
+        chooseView = function(name)
+            queryToken += 1
+            view = name
+            move(((table.find(modes, name) or 1) - 1) / 4)
+            connect.Visible = name == "YouTube" and type(o.Request) == "function"
+            connectLabel.Text = if bridge then "Disconnect" else "Connect"
+            note.Size = d(1, if connect.Visible then -108 else -2, 0, 22)
+            input.Text = ""
+            find.Text = if name == "Playlist" or name == "Liked" then "Filter" else "Search"
+            input.PlaceholderText = if name == "Roblox"
+                then "Song, link or audio ID"
+                elseif name == "YouTube" then "Title or YouTube URL"
+                else "Filter saved tracks"
+            note.Text = if name == "Roblox"
+                then "Search Roblox audio or paste a track link"
+                elseif name == "YouTube" then (if bridge
+                    then "Use the browser player"
+                    else "Search copies a YouTube URL")
+                elseif name == "Playlist" then "Current playlist · " .. data.active
+                else "Your liked tracks"
+            refresh(true)
+            if name == "Playlist" and #rows == 0 then note.Text = "Use + on a track to add it here" end
+            if name == "Liked" and #rows == 0 then note.Text = "Select Like on any track" end
+        end
+
+        function c:Lists()
+            self:Show(lists.Parent, { Kind = "dialog", Width = 330, Height = 344 }, function(panel, a, pop)
+                a.text(panel, "Playlists", px(210, 24), px(16, 14), "Text", 17, true)
+                a.iconButton(panel, "close", d(1, -44, 0, 10), 30, function()
+                    pop:Close()
+                end)
+                local sc = a.box(panel, nil, nil, d(1, -32, 0, 203), px(16, 48), "ScrollingFrame")
+                sc.ScrollBarThickness = 3
+                sc.CanvasSize = px(0, #data.lists * 37)
+                for i, list in ipairs(data.lists) do
+                    a.button(
+                        sc,
+                        list,
+                        if list == data.active then "Tonal" else "Card",
+                        "Text",
+                        12,
+                        d(1, -5, 0, 33),
+                        px(0, (i - 1) * 37),
+                        function()
+                            data.active = list
+                            save()
+                            chooseView("Playlist")
+                            pop:Close()
+                        end
+                    )
+                end
+                local name = a.box(panel, "Card", 11, d(1, -113, 0, 33), px(16, 263), "TextBox")
+                UI.create("UIPadding", name, { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) })
+                name.PlaceholderText = "New playlist"
+                local msg = a.text(panel, "", d(1, -32, 0, 22), px(16, 303), "Coral", 12)
+                a.button(panel, "Create", "Primary", "Ink", 11, px(73, 33), d(1, -89, 0, 263), function()
+                    local v = name.Text:match("^%s*(.-)%s*$")
+                    if #v == 0 or #v > 48 or #data.lists >= 12 or table.find(data.lists, v) then
+                        msg.Text = "Unique names up to 48 bytes · 12 lists max"
+                        return
+                    end
+                    table.insert(data.lists, v)
+                    data.active = v
+                    save()
+                    chooseView("Playlist")
+                    pop:Close()
+                end)
+            end)
+        end
+        function c:Import(text, provider)
+            local source, id = Lib.parse(text, provider or view)
+            if not source or self.locked then return nil, "Paste a YouTube URL or Roblox audio ID" end
+            local t, err = Lib.resolve(source, id)
+            if self.dead or not t then return nil, err end
+            if source == "YouTube" and bridge then
+                local info = command("title", id)
+                if info and info.title then t.name = Lib.track(source, id, info.title).name end
+            end
+            Lib.toggle(data, t, false, true)
+            if not save() then return nil, "Library full" end
+            chooseView("Playlist")
+            note.Text = "Added to " .. data.active
+            return t
+        end
+        function c:SetView(name)
+            assert(table.find(modes, name), "Unknown music view")
+            chooseView(name)
+        end
+        function c:Search(raw)
+            if c.locked then return end
+            local term = tostring(raw or ""):match("^%s*(.-)%s*$")
+            input.Text = term
+            if Lib.parse(term, view) then
+                local _, err = self:Import(term)
+                if err and not c.dead then note.Text = err end
+                return
+            end
+            if view == "Playlist" or view == "Liked" then
+                refresh(true)
+                return
+            end
+            if term == "" then
+                input:CaptureFocus()
+                return
+            end
+            if #term > 240 or term:find("^https?://") then
+                note.Text = "Unsupported link or search text"
+                return
+            end
+            queryToken += 1
+            local token = queryToken
+            local items
+            note.Text = "Searching..."
+            if view == "Roblox" then
+                local ok, found = pcall(Lib.searchRoblox, term)
+                if not ok then
+                    if not self.dead and token == queryToken then note.Text = "Roblox audio search unavailable" end
+                    return
+                end
+                items = found
+            else
+                local answer = if bridge then command("search", term) else nil
+                if self.dead or token ~= queryToken then return end
+                if not answer or not answer.items then
+                    link("https://www.youtube.com/results?search_query=" .. Http:UrlEncode(term))
+                    return
+                end
+                items = {}
+                for _, entry in ipairs(answer.items) do
+                    if Lib.parse(entry.id, "YouTube") == "YouTube" then
+                        table.insert(items, Lib.track("YouTube", entry.id, entry.name, entry.artist))
+                    end
+                end
+            end
+            if self.dead or token ~= queryToken then return end
+            results[view] = items
+            refresh(true)
+            note.Text = if #rows == 0 then "No results" else #rows .. " results · + adds to " .. data.active
+        end
+
+        local function setPlaying(on)
+            pending = false
+            playing = on
+            layoutMeter()
+            drawTime()
+        end
+        pause = function()
+            if not current or pending then return end
+            if current.source == "Roblox" then
+                sound:Pause()
+            elseif not command("pause") then
+                return
+            end
+            if not c.dead then setPlaying(false) end
+        end
+        local function stop()
+            local prior = current
+            loadToken += 1
+            current = nil
+            playing = false
+            pending = false
+            layoutMeter()
+            sound:Stop()
+            m:Remove("loaded")
+            m:Remove("timeout")
+            m:Remove("clock")
+            if prior and prior.source == "YouTube" and bridge then command("stop", prior.id) end
+            elapsed = 0
+            length = 0
+            now.Text = "Nothing playing"
+            drawTime()
+        end
+        local function pulse(token)
+            m:Give(
+                task.defer(function()
+                    while token == loadToken and not c.dead and current do
+                        if current.source == "YouTube" then
+                            local result = command("status")
+                            if c.dead or token ~= loadToken then return end
+                            if not result then
+                                setPlaying(false)
+                                return
+                            end
+                            if result.id == current.id then
+                                if result.state == "ended" then
+                                    setPlaying(false)
+                                    c:Skip(1, true)
+                                    return
+                                end
+                                elapsed = tonumber(result.position) or 0
+                                length = tonumber(result.duration) or 0
+                                if result.state == "error" then
+                                    note.Text = "Embedding unavailable · open on YouTube"
+                                    setPlaying(false)
+                                    return
+                                end
+                                if result.state == "blocked" then note.Text = "Press Play in the browser" end
+                                setPlaying(result.state == "playing")
+                            end
+                        elseif C.Motion.visible(frame) and not pending then
+                            elapsed = sound.TimePosition
+                            length = sound.TimeLength
+                            drawTime()
+                        end
+                        task.wait(
+                            if current and current.source == "YouTube" then 1 elseif playing then 0.24 else 1
+                        )
+                    end
+                end),
+                "clock"
+            )
+        end
+        play = function(t, resume)
+            if not t or c.dead or c.locked then return end
+            if t.source == "YouTube" and not bridge then
+                link("https://www.youtube.com/watch?v=" .. t.id)
+                return
+            end
+            if resume and current == t and length > 0 then
+                if t.source == "Roblox" then
+                    sound:Resume()
+                elseif not command("resume") then
+                    return
+                end
+                setPlaying(true)
+                return
+            end
+            stop()
+            if c.dead then return end
+            local token = loadToken
+            current = t
+            pending = true
+            now.Text = t.name
+            note.Text = "Loading " .. t.source
+            drawTime()
+            if t.source == "Roblox" then
+                local function loaded()
+                    if c.dead or loadToken ~= token or not pending then return end
+                    m:Remove("loaded")
+                    m:Remove("timeout")
+                    length = sound.TimeLength
+                    sound:Play()
+                    setPlaying(true)
+                    note.Text = "Playing Roblox audio"
+                    pulse(token)
+                end
+                sound.SoundId = "rbxassetid://" .. t.id
+                m:Connect(sound.Loaded, loaded, "loaded")
+                m:Give(
+                    task.delay(12, function()
+                        if token == loadToken and pending then
+                            stop()
+                            note.Text = "Audio unavailable · check asset access"
+                        end
+                    end),
+                    "timeout"
+                )
+                if sound.IsLoaded then loaded() end
+            else
+                local state = command("play", { id = t.id, volume = data.volume })
+                if c.dead or token ~= loadToken then return end
+                if not state then
+                    setPlaying(false)
+                    link("https://www.youtube.com/watch?v=" .. t.id)
+                    return
+                end
+                note.Text = "YouTube · check the browser player"
+                setPlaying(false)
+                pulse(token)
+            end
+        end
+        function c:Play(i)
+            if not rows[i] then return end
+            queued = table.clone(rows)
+            queueIndex = i
+            play(queued[i])
+        end
+        function c:Pause()
+            pause()
+        end
+        function c:Skip(delta, automatic)
+            if #queued == 0 then
+                note.Text = "Select a track first"
+                return
+            end
+            if automatic and queueIndex == #queued then
+                stop()
+                note.Text = "End of queue"
+                return
+            end
+            queueIndex = (queueIndex - 1 + delta) % #queued + 1
+            play(queued[queueIndex])
+        end
+        function c:Seek(seconds)
+            if self.locked or pending or not current or length <= 0 then return end
+            elapsed = math.clamp(seconds, 0, length)
+            if current.source == "Roblox" then
+                sound.TimePosition = elapsed
+            else
+                command("seek", elapsed)
+            end
+            drawTime()
+        end
+        function c:SetVolume(v)
+            if self.locked then return end
+            data.volume = math.clamp(v, 0, 1)
+            drawVolume()
+            if current and current.source == "YouTube" then command("volume", data.volume) end
+            save()
+        end
+        UI.pointer(m, track, function(x)
+            if current and current.source == "Roblox" then
+                c:Seek(x * length)
+            else
+                c.seek = x
+            end
+        end, function()
+            if c.seek then
+                c:Seek(c.seek * length)
+                c.seek = nil
+            end
+        end)
+        UI.pointer(m, volume, function(x)
+            data.volume = x
+            drawVolume()
+        end, function()
+            c:SetVolume(data.volume)
+        end)
+        m:Connect(sound.Ended, function()
+            if current and current.source == "Roblox" and playing then
+                setPlaying(false)
+                c:Skip(1, true)
+            end
+        end)
+        m:Connect(input.FocusLost, function(enter)
+            if enter then c:Search(input.Text) end
+        end)
+        m:Connect(input:GetPropertyChangedSignal("Text"), function()
+            if Lib.parse(input.Text, view) then
+                find.Text = "Add"
+            elseif view == "Playlist" or view == "Liked" then
+                find.Text = "Filter"
+                refresh(true)
+            else
+                find.Text = "Search"
+            end
+        end)
+        m:Give(function()
+            if bridge and current and current.source == "YouTube" then
+                task.spawn(Lib.command, o.Request, "stop", current.id)
+            end
+        end)
+        chooseView("Roblox")
+        return c:Ready(function(value)
+            if encoded ~= value then
+                local parsed = Lib.decode(value)
+                encoded = value
+                data = parsed
+            end
+            drawVolume()
+            refresh(false)
+        end)
+    end
+    return Player
 end
 modules["Components.Notification"] = function()
     --!optimize 2
@@ -2146,11 +4818,38 @@ modules["Components.OpenButton"] = function()
             u.box(b, "Muted", 999, px(3, 3), d(0, 12 + (i % 2) * 6, 0.5, -8 + math.floor(i / 2) * 6))
         end
         local title = u.text(b, "", d(1, -135, 1, 0), px(33, 0), "Text", 15, true)
-        u.box(b, o.StatusColor or "Mint", 999, px(9, 9), d(1, -96, 0.5, -4))
-        u.label(u.box(b, "Line", "Pill", px(43, 23), d(1, -80, 0.5, -11)), o.Version or "v3.0", "Text", 12)
+        u.box(b, o.StatusColor or "Mint", 999, px(9, 9), d(1, if o.Version then -96 else -51, 0.5, -4))
+        if o.Version then
+            u.label(u.box(b, "Line", "Pill", px(43, 23), d(1, -80, 0.5, -11)), o.Version, "Text", 12)
+        else
+            title.Size = d(1, -90, 1, 0)
+        end
         u.icon(b, "down", d(1, -30, 0.5, -8), 16, "Sub")
+        local moved = false
+        if o.Draggable ~= false and parent:IsA("LayerCollector") then
+            local origin, pos
+            local function place(x, y)
+                local bounds = parent.AbsoluteSize - root.AbsoluteSize
+                root.Position =
+                    px(math.clamp(x, 0, math.max(0, bounds.X)), math.clamp(y, 0, math.max(0, bounds.Y)))
+            end
+            UI.pointer(m, b, function(_, _, first, p)
+                if first then
+                    origin = p
+                    pos = root.AbsolutePosition - parent.AbsolutePosition
+                    moved = false
+                    return
+                end
+                local delta = p - origin
+                if delta.Magnitude > 5 then moved = true end
+                if moved then place(pos.X + delta.X, pos.Y + delta.Y) end
+            end)
+            m:Connect(parent:GetPropertyChangedSignal("AbsoluteSize"), function()
+                place(root.Position.X.Offset, root.Position.Y.Offset)
+            end)
+        end
         u.tap(b, function()
-            c:Emit(true)
+            if not moved then c:Emit(true) end
         end)
         return c:Ready(function(v)
             title.Text = v
@@ -2226,8 +4925,8 @@ modules["Components.Paragraph"] = function()
         local c = C.new(parent, o, "Paragraph", o.Kind == "EmptyState" and 134 or 118, o.Content or o.Desc or "")
         local u, m, root = c.u, c.m, c.Root
         local empty = o.Kind == "EmptyState"
-        local box = u.box(root, "High", "Row")
-        u.stroke(box)
+        local box = u.box(root, if o.Compact then nil else "High", "Row")
+        if not o.Compact then u.stroke(box) end
         local align = if empty then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left
         local left = if o.Icon and not empty then 39 else 13
         if empty or o.Icon then
@@ -2244,6 +4943,10 @@ modules["Components.Paragraph"] = function()
             false,
             align
         )
+        if o.Compact and (not o.Title or o.Title == "") then
+            body.Position = px(5, 1)
+            body.Size = d(1, -10, 1, 0)
+        end
         body.TextWrapped = true
         body.TextYAlignment = Enum.TextYAlignment.Top
         if o.Action then
@@ -2278,6 +4981,55 @@ modules["Components.PasswordInput"] = function()
         end,
     }
 end
+modules["Components.PlayerPicker"] = function()
+    local Players = game:GetService("Players")
+    local Dropdown = getModule("Components.Dropdown")
+    local PlayerPicker = {}
+    function PlayerPicker.new(parent, options)
+        local o = table.clone(options or {})
+        local function list(exclude)
+            local values = {}
+            for _, player in Players:GetPlayers() do
+                if player ~= exclude and (o.IncludeLocal ~= false or player ~= Players.LocalPlayer) then
+                    table.insert(values, {
+                        Title = player.DisplayName,
+                        Value = player.UserId,
+                        Desc = "@" .. player.Name,
+                        Icon = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=100&h=100",
+                    })
+                end
+            end
+            table.sort(values, function(a, b)
+                return a.Title < b.Title
+            end)
+            return values
+        end
+        o.Values = list()
+        o.Placeholder = o.Placeholder or "Choose player"
+        local c = Dropdown.new(parent, o)
+        c.Kind = "PlayerPicker"
+        c.Root.Name = c.Kind
+        c.m:Connect(Players.PlayerAdded, function()
+            c:Refresh(list())
+        end)
+        c.m:Connect(Players.PlayerRemoving, function(player)
+            local id = player.UserId
+            if o.Multi then
+                local selected = c:Get()
+                local at = table.find(selected, id)
+                if at then
+                    table.remove(selected, at)
+                    c:Set(selected)
+                end
+            elseif c.value == id then
+                c:Set("")
+            end
+            c:Refresh(list(player))
+        end)
+        return c
+    end
+    return PlayerPicker
+end
 modules["Components.Popup"] = function()
     local Dialog = getModule("Components.Dialog")
     return {
@@ -2291,6 +5043,198 @@ modules["Components.Popup"] = function()
             return control
         end,
     }
+end
+modules["Components.Primitive"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local Catalog = getModule("Core.BaseCatalog")
+    local Library = getModule("Core.PrimitiveCatalog")
+    local Actions = getModule("Core.PrimitiveActions")
+    local Interactions = getModule("Core.PrimitiveControls")
+    local Overlays = getModule("Core.OverlayPortal")
+    local px, d = UI.px, UI.d
+    local Primitive = {}
+    local byName = {}
+    for category, items in Library do
+        for _, name in items do
+            byName[name] = category
+        end
+    end
+    local samples = {
+        Gradient = { "Gradient Text", 33, { "#7135EF", "#C944D3", "#E3417C", "#B056EE" } },
+        Highlight = { "Highlight Text", 32, { "#347DFF", "#AC42F2" }, "Replay" },
+        Morphing = { { "Animate your text", "With motion", "Word by word" }, 20 },
+        Rolling = { "Rolling Text", 39, nil, "Replay" },
+        Rotating = { { "Text", "Demo", "Rotating" }, 43 },
+        Shimmering = { "Shimmering Text", 25, { "#636363", "#777777", "#FFFFFF", "#777777", "#636363" } },
+        Sliding = { "Sliding Text", 33, nil, "Get started" },
+        Splitting = { "Splitting Text", 31, nil, "Replay" },
+        Swapping = { { "Build", "Design", "Create" }, 42 },
+        Typing = { "Typing Text", 26 },
+        CountingNumber = { 1024, 44, nil, "Replay" },
+        ScrollingNumber = { 357, 31, nil, "Replay" },
+        SlidingNumber = { 742, 42, nil, "Replay" },
+    }
+    local function renderText(ctx)
+        local o = ctx.options
+        local kind = ctx.name:gsub(" Text$", ""):gsub(" ", "")
+        local spec = assert(samples[kind])
+        local action = spec[4]
+        local numeric = type(spec[1]) == "number"
+        local value = if o.Value ~= nil then o.Value else spec[1]
+        local cfg = {
+            Effect = if kind == "CountingNumber" then "Counting" else kind,
+            Value = value,
+            Colors = o.Colors or spec[3],
+            TextSize = o.TextSize or spec[2],
+            Font = o.Font or Enum.Font.BuilderSansExtraBold,
+            Color = o.Color or Color3.fromRGB(250, 250, 250),
+            ReplayOnClick = true,
+            Interval = o.Interval or 1.65,
+            Duration = o.Duration,
+            Loop = o.Loop,
+            Stagger = o.Stagger,
+            Radius = 4,
+            Speed = o.Speed,
+            Distance = o.Distance or 110,
+            Delay = o.Delay,
+            From = o.From,
+        }
+        if kind == "Shimmering" then cfg.Duration = o.Duration or 2 end
+        local a = ctx.mount("AnimatedText", cfg, 250, if numeric then 112 else 82, 0, if action then -19 else 0)
+        ctx.control.Content = a
+        local function replay()
+            if kind == "Sliding" and type(value) == "string" then
+                a:Set(if a:Get() == value then o.Alternate or "Let's go" else value)
+            else
+                a:Replay()
+            end
+        end
+        ctx.control.play = replay
+        if action then
+            local light = kind == "Sliding"
+            local b, t = ctx.button(
+                action,
+                if light then 82 else 66,
+                if light then 30 else 24,
+                0,
+                if numeric then 54 else 31,
+                replay,
+                light
+            )
+            t.TextSize = 12
+            if not light then
+                t.Position = px(7, 0)
+                ctx.u.icon(b, "replay", px(6, 5), 14, "White")
+            end
+        end
+    end
+    function Primitive.new(parent, options)
+        local o = options or {}
+        local name = o.Primitive or o.Name or o.Title
+        local category = assert(byName[name], "Unknown primitive " .. tostring(name))
+        local c = C.new(parent, o, "Primitive", 190, false)
+        local m, u, root = c.m, c.u, c.Root
+        local box = u.box(root, o.Base or Color3.fromRGB(11, 11, 11), o.Radius or 9)
+        box.ClipsDescendants = true
+        local stage = UI.centered(u.box(box, nil, nil, px(254, 190)))
+        local scale = UI.create("UIScale", stage, {})
+        local function fit()
+            if m.dead then return end
+            local size = box.AbsoluteSize
+            scale.Scale = math.max(0.01, math.min(size.X / 254, size.Y / 190) / UI.scale(box))
+        end
+        m:Connect(box:GetPropertyChangedSignal("AbsoluteSize"), fit)
+        fit()
+        local ctx = { control = c, name = name, category = category, options = o, u = u, stage = stage, m = m }
+        function ctx.place(node, x, y)
+            node.AnchorPoint = UI.center
+            node.Position = d(0.5, x or 0, 0.5, y or 0)
+            return node
+        end
+        function ctx.label(text, x, y, width, size, bg)
+            local textNode = u.label(stage, text, "White", size or 14, true)
+            textNode.Size = px(width or 230, 28)
+            if bg then
+                textNode.BackgroundColor3 = bg
+                textNode.BackgroundTransparency = 0
+            end
+            return ctx.place(textNode, x, y)
+        end
+        function ctx.button(title, width, height, x, y, fn, light)
+            local b, t = u.button(
+                stage,
+                title,
+                if light then "White" else Color3.fromRGB(27, 27, 27),
+                if light then "Black" else "White",
+                math.min(10, height / 3),
+                px(width, height),
+                nil,
+                fn
+            )
+            if not light then u.stroke(b, "White").Transparency = 0.9 end
+            ctx.place(b, x, y)
+            return b, t
+        end
+        function ctx.mount(kind, cfg, width, height, x, y)
+            cfg.Size = px(width, height)
+            local item = m:Give(Catalog[kind]().new(stage, cfg))
+            ctx.place(item.Root, x, y)
+            return item
+        end
+        function ctx.emit(value)
+            if c.Content then
+                c.value = value
+                c:Emit(value)
+            else
+                c:Change(value)
+            end
+        end
+        function ctx.popup(anchor, kind, width, height, build)
+            local pop =
+                Overlays.open(m, anchor, { Kind = kind, Width = width, Height = height, Radius = 16 }, build)
+            c.popup = pop
+            return pop
+        end
+        function c:Replay()
+            if self.play and not self.locked then self.play() end
+        end
+        if category == "Texts" or category == "Numbers" then
+            renderText(ctx)
+        elseif category == "Backgrounds" then
+            local opts = table.clone(o)
+            opts.Value = name:gsub(" ", "")
+            opts.Size = UI.full
+            opts.Title = nil
+            opts.Kind = "Background"
+            opts.Base = o.Base or Color3.fromRGB(11, 11, 11)
+            opts.Colors = o.Colors or { "#B89EFA", "#8DCFC9", "#9173BA", "#F5E8FF" }
+            local bg = m:Give(Catalog.Background().new(box, opts))
+            c.Content = bg
+            c.play = function()
+                bg:Replay()
+            end
+        elseif category == "Components" then
+            Interactions(ctx)
+        else
+            Actions(ctx)
+        end
+        if c.Content then
+            c.value = c.Content:Get()
+            function c:Get()
+                return self.Content:Get()
+            end
+            function c:Set(value, silent)
+                self.Content:Set(value, true)
+                self.value = self.Content:Get()
+                if not silent then self:Emit(self.value) end
+                return self
+            end
+        end
+        return c:Ready(nil)
+    end
+    return Primitive
 end
 modules["Components.Progress"] = function()
     --!optimize 2
@@ -2375,6 +5319,120 @@ modules["Components.Progress"] = function()
         end)
     end
     return Progress
+end
+modules["Components.Quote"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local Quote = {}
+    function Quote.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Quote", 104, o.Text or o.Content or "")
+        local u, root = c.u, c.Root
+        local box = u.box(root, "High", 14)
+        u.box(box, "Primary", 2, d(0, 3, 1, -26), px(13, 13))
+        local body = u.text(box, "", d(1, -44, 1, if o.Author then -43 else -22), px(27, 11), "Text", 15)
+        body.TextWrapped = true
+        if o.Author then u.text(box, o.Author, d(1, -43, 0, 18), d(0, 27, 1, -31), "Primary", 13, true) end
+        return c:Ready(function(v)
+            body.Text = tostring(v)
+        end)
+    end
+    return Quote
+end
+modules["Components.RadialWheel"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local RadialWheel = {}
+    function RadialWheel.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "RadialWheel", 40, "")
+        local u, root = c.u, c.Root
+        local items = o.Items or o.Slots or {}
+        function c:SetSlots(nextItems)
+            self:Close()
+            items = nextItems
+        end
+        function c:Open()
+            if #items == 0 then return end
+            local pageCount = math.ceil(#items / 8)
+            local page = 1
+            self:Show(
+                root,
+                { Kind = "dialog", Width = 314, Height = 314, MinWidth = 314, Radius = 999 },
+                function(body, t, pop)
+                    local function choose(item, i)
+                        if not item or item.Locked then return end
+                        pop:Close()
+                        c:Set(item.Value or item.Title or i)
+                        if item.Callback then item.Callback() end
+                    end
+                    local slots = {}
+                    local function refresh()
+                        for i, slot in slots do
+                            local raw = items[(page - 1) * 8 + i]
+                            local item = if type(raw) == "string" then { Title = raw } else raw
+                            slot.data = item
+                            slot.button.Visible = item ~= nil
+                            if item then
+                                slot.title.Text = item.Title or ""
+                                slot.button.Interactable = not item.Locked
+                            end
+                        end
+                    end
+                    local n = math.min(8, #items)
+                    for i = 1, n do
+                        local a = 2 * math.pi * (i - 1) / n
+                        local slot = {}
+                        local b, txt = t.button(
+                            body,
+                            "",
+                            "Tonal",
+                            "Text",
+                            15,
+                            px(79, 35),
+                            d(0.5, 109 * math.sin(a), 0.5, -109 * math.cos(a)),
+                            function()
+                                choose(slot.data, (page - 1) * 8 + i)
+                            end
+                        )
+                        b.AnchorPoint = UI.center
+                        slot.button = b
+                        slot.title = txt
+                        slots[i] = slot
+                    end
+                    UI.centered(t.iconButton(body, "close", nil, 36, function()
+                        pop:Close()
+                    end, "Sub", "Card"))
+                    if pageCount > 1 then
+                        for _, dir in { -1, 1 } do
+                            t.iconButton(
+                                body,
+                                dir == 1 and "next" or "back",
+                                d(0.5, 42 * dir - 15, 0.5, -15),
+                                30,
+                                function()
+                                    page = (page - 1 + dir) % pageCount + 1
+                                    refresh()
+                                end
+                            )
+                        end
+                    end
+                    refresh()
+                end
+            )
+        end
+        u.button(root, o.Title or "Action wheel", "High", "Primary", "Pill", nil, nil, function()
+            c:Open()
+        end)
+        return c:Ready()
+    end
+    return RadialWheel
 end
 modules["Components.Rating"] = function()
     --!optimize 2
@@ -2917,6 +5975,80 @@ modules["Components.Snackbar"] = function()
         end,
     }
 end
+modules["Components.SortableList"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local Virtual = getModule("Core.VirtualScroller")
+    local SortableList = {}
+    function SortableList.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "SortableList", o.ViewHeight or 192, o.Items or {})
+        local u, m, root = c.u, c.m, c.Root
+        local box = u.box(root, "High", 14)
+        u.text(box, o.Title or "Reorder items", d(1, -26, 0, 22), px(13, 9), "Text", 15, true)
+        local view = u.box(box, nil, nil, d(1, -16, 1, -48), px(8, 38), "ScrollingFrame")
+        local height = 39
+        local function move(from, to)
+            if from == to or c.locked or from < 1 or to < 1 or from > #c.value or to > #c.value then return end
+            local nextList = c:Get()
+            table.insert(nextList, to, table.remove(nextList, from))
+            c:Change(nextList)
+        end
+        function c:Move(from, to)
+            move(from, to)
+        end
+        local function make(s)
+            local a = UI.new(s.maid, o)
+            local row = a.box(s.frame, "Card", 10)
+            s.name = a.text(row, "", d(1, -112, 1, 0), px(35, 0), "Text", 14)
+            s.number = a.text(row, "", d(0, 22, 1, 0), px(10, 0), "Muted", 13)
+            for _, dir in { -1, 1 } do
+                local b = a.iconButton(row, "down", d(1, dir < 0 and -66 or -34, 0.5, -14), 28, function()
+                    move(s.index, s.index + dir)
+                end, "Primary", "High")
+                if dir < 0 then
+                    local icon = b:FindFirstChild("down")
+                    if icon then icon.Rotation = 180 end
+                end
+                s[dir] = b
+            end
+            s.shift = C.Motion.value(s.maid, 0, "reflow", function(y)
+                row.Position = px(0, y)
+            end)
+        end
+        local update = Virtual.new(m, view, height, make, function(s, i)
+            local name = tostring(c.value[i])
+            if s.name.Text ~= "" and s.name.Text ~= name and s.number.Text == tostring(i) then
+                s.shift(7, true)
+                s.shift(0)
+            end
+            s.number.Text = tostring(i)
+            s.name.Text = name
+            s[-1].Visible = i > 1
+            s[1].Visible = i < #c.value
+        end)
+        return c:Ready(function(items)
+            update(#items)
+        end)
+    end
+    return SortableList
+end
+modules["Components.Space"] = function()
+    local C = getModule("Core.Control")
+    return {
+        new = function(parent, options)
+            local o = options or {}
+            local c = C.new(parent, o, "Space", o.Height or 12, o.Height or 12)
+            return c:Ready(function(h)
+                c.Root.Size = C.UI.d(1, 0, 0, h)
+            end, function(h)
+                return math.max(0, tonumber(h) or 0)
+            end)
+        end,
+    }
+end
 modules["Components.SplitButton"] = function()
     --!optimize 2
     local C = getModule("Core.Control")
@@ -2972,6 +6104,156 @@ modules["Components.SplitButton"] = function()
     end
     return SplitButton
 end
+modules["Components.Spreadsheet"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local Virtual = getModule("Core.VirtualScroller")
+    local Spreadsheet = {}
+    function Spreadsheet.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Spreadsheet", o.ViewHeight or 220, o.Rows or {})
+        local u, m, root = c.u, c.m, c.Root
+        local cols = o.Columns or { "Key", "Value" }
+        local n = #cols
+        assert(n > 0, "Supply at least one column")
+        local box = u.box(root, "High", 14)
+        local header = u.box(box, nil, nil, d(1, -24, 0, 29), px(11, 5))
+        for j, key in cols do
+            u.text(header, key, d(1 / n, -8, 1, 0), d((j - 1) / n, 4, 0, 0), "Primary", 13, true)
+        end
+        local view = u.box(box, nil, nil, d(1, -13, 1, -43), px(7, 35), "ScrollingFrame")
+        local function get(row, j)
+            return if row[j] ~= nil then row[j] else row[cols[j]]
+        end
+        function c:SetCell(i, j, value)
+            local rows = self:Get()
+            assert(rows[i] and cols[j], "Unknown cell")
+            local row = table.clone(rows[i])
+            rows[i] = row
+            row[if row[j] ~= nil or row[cols[j]] == nil then j else cols[j]] = value
+            self:Set(rows)
+            if o.OnEdit then o.OnEdit(i, j, value) end
+        end
+        local function edit(i, j)
+            if o.ReadOnly or not c.value[i] then return end
+            local current = get(c.value[i], j)
+            c:Show(root, { Kind = "dialog", Width = 330, Height = 156 }, function(body, t, pop)
+                t.text(body, cols[j] .. "  ·  Row " .. i, d(1, -26, 0, 24), px(15, 9), "Text", 15, true)
+                local field = t.box(body, "Card", "Field", d(1, -28, 0, 37), px(14, 40), "TextBox")
+                UI.create("UIPadding", field, { PaddingLeft = UDim.new(0, 12) })
+                field.Text = if current ~= nil then tostring(current) else ""
+                local errorLabel = t.text(body, "", d(1, -34, 0, 16), px(17, 81), "Coral", 12)
+                local function apply()
+                    if pop.closed then return end
+                    local value = field.Text
+                    if type(current) == "number" then
+                        value = tonumber(value)
+                        if not value or math.abs(value) >= math.huge then
+                            errorLabel.Text = "Enter a finite number"
+                            return
+                        end
+                    elseif type(current) == "boolean" then
+                        if value ~= "true" and value ~= "false" then
+                            errorLabel.Text = "Enter true or false"
+                            return
+                        end
+                        value = value == "true"
+                    end
+                    pop:Close()
+                    c:SetCell(i, j, value)
+                end
+                t.button(body, "Save", "Primary", "Ink", "Pill", px(89, 33), d(1, -103, 1, -46), apply)
+                t.button(body, "Cancel", "Card", "Text", "Pill", px(86, 33), d(1, -197, 1, -46), function()
+                    pop:Close()
+                end)
+                pop.maid:Connect(field.FocusLost, function(enter)
+                    if enter then apply() end
+                end)
+                field:CaptureFocus()
+            end)
+        end
+        local update = Virtual.new(m, view, 34, function(s)
+            local a = UI.new(s.maid, o)
+            s.cells = {}
+            for j = 1, n do
+                local b, t = a.button(
+                    s.frame,
+                    "",
+                    "Card",
+                    "Text",
+                    7,
+                    d(1 / n, -3, 1, 0),
+                    d((j - 1) / n, 1, 0, 0),
+                    function()
+                        edit(s.index, j)
+                    end
+                )
+                b.Interactable = not o.ReadOnly
+                s.cells[j] = t
+            end
+        end, function(s, i)
+            for j, cell in s.cells do
+                local v = get(c.value[i], j)
+                cell.Text = if v ~= nil then tostring(v) else ""
+            end
+        end)
+        return c:Ready(function(rows)
+            update(#rows)
+        end)
+    end
+    return Spreadsheet
+end
+modules["Components.Stat"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local Stat = {}
+    function Stat.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Stat", 78, 0)
+        local u, m, root = c.u, c.m, c.Root
+        local card = u.box(root, "High", 14)
+        local x = if o.Icon then 40 else 14
+        if o.Icon then u.icon(card, o.Icon, px(14, 11), 17, "Primary") end
+        u.text(card, o.Title or "Value", d(1, -x - 12, 0, 20), px(x, 10), "Sub", 14, true)
+        local text = u.text(card, "", d(1, -93, 0, 30), px(14, 34), "Text", 24, true)
+        local delta = u.text(card, "", px(70, 24), d(1, -82, 0, 36), "Mint", 14, true, Enum.TextXAlignment.Right)
+        local precision = math.clamp(o.Precision or 0, 0, 6)
+        local format = "%." .. precision .. "f"
+        local function draw(v)
+            text.Text = string.format(format, v) .. (o.Suffix or "")
+        end
+        local animate = C.Motion.value(m, 0, "progress", draw)
+        local previous, change = nil, o.Delta
+        function c:SetValue(value, difference)
+            change = difference
+            self:Set(value)
+            return self
+        end
+        return c:Ready(function(v, snap)
+            if type(v) == "number" then
+                local diff = change or (if previous then v - previous else nil)
+                if diff then
+                    delta.Text = (if diff > 0 then "+" else "") .. string.format(format, diff)
+                    u.bind(delta, "TextColor3", if diff < 0 then "Coral" elseif diff > 0 then "Mint" else "Sub")
+                end
+                animate(v, snap)
+                previous = v
+            else
+                previous = nil
+                animate(0, true)
+                text.Text = tostring(v)
+                delta.Text = ""
+            end
+            change = nil
+        end)
+    end
+    return Stat
+end
 modules["Components.Stepper"] = function()
     local SegmentedControl = getModule("Components.SegmentedControl")
     return {
@@ -2986,12 +6268,199 @@ modules["Components.Stepper"] = function()
         end,
     }
 end
+modules["Components.Stopwatch"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+    local Scheduler = getModule("Core.Scheduler")
+    local Stopwatch = {}
+    function Stopwatch.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "Stopwatch", 101, if o.CountDown then o.Seconds or 60 else 0)
+        local u, m, root = c.u, c.m, c.Root
+        local box = u.box(root, "High", 14)
+        u.text(
+            box,
+            o.Title or (if o.CountDown then "Countdown" else "Stopwatch"),
+            d(1, -26, 0, 22),
+            px(12, 7),
+            "Sub",
+            14,
+            true
+        )
+        local display = u.text(box, "", d(1, -147, 0, 37), px(12, 40), "Text", 21, true)
+        local primary
+        local anchor
+        local function elapsed()
+            if not anchor then return c.value end
+            return math.max(0, c.value + (os.clock() - anchor) * (if o.CountDown then -1 else 1))
+        end
+        local function refresh(value)
+            display.Text = string.format(
+                "%02d:%02d.%d",
+                math.floor(value / 60),
+                math.floor(value) % 60,
+                math.floor(value * 10) % 10
+            )
+        end
+        local last
+        local job = Scheduler.new(function()
+            local t = math.floor(elapsed() * 10)
+            if t ~= last then
+                refresh(t / 10)
+                last = t
+            end
+            return false
+        end)
+        local function listen()
+            if anchor and C.Motion.visible(root) then
+                Scheduler.start(job)
+            else
+                Scheduler.stop(job)
+            end
+        end
+        m:Give(function()
+            Scheduler.stop(job)
+        end)
+        C.Motion.watch(m, root, listen)
+        function c:Get()
+            return elapsed()
+        end
+        local function halt()
+            m:Remove("finish")
+            anchor = nil
+            Scheduler.stop(job)
+            primary.Text = "Start"
+        end
+        function c:Pause()
+            local value = elapsed()
+            halt()
+            self:Set(value)
+        end
+        function c:Start()
+            if anchor or self.locked or (o.CountDown and self.value <= 0) then return end
+            anchor = os.clock()
+            last = nil
+            primary.Text = "Pause"
+            listen()
+            if o.CountDown then
+                m:Give(
+                    task.delay(self.value, function()
+                        if self.dead or not anchor then return end
+                        halt()
+                        self:Set(0)
+                        if o.OnComplete then o.OnComplete() end
+                    end),
+                    "finish"
+                )
+            end
+        end
+        local _, caption = u.button(
+            box,
+            "Start",
+            "Tonal",
+            "Text",
+            "Pill",
+            px(73, 34),
+            d(1, -132, 0, 42),
+            function()
+                if anchor then
+                    c:Pause()
+                else
+                    c:Start()
+                end
+            end
+        )
+        primary = caption
+        u.iconButton(box, "reset", d(1, -46, 0, 42), 34, function()
+            halt()
+            c:Reset()
+        end, "Sub", "Card")
+        local base = c.Set
+        function c:Set(value, silent)
+            halt()
+            return base(self, value, silent)
+        end
+        return c:Ready(function()
+            refresh(elapsed())
+        end, function(v)
+            return math.clamp(tonumber(v) or 0, 0, 359999)
+        end)
+    end
+    return Stopwatch
+end
+modules["Components.TagEditor"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local TagEditor = {}
+    function TagEditor.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "TagEditor", 94, o.Tags or {})
+        local u, m, root = c.u, c.m, c.Root
+        local frame = u.box(root, "High", 14)
+        local entry = u.box(frame, "Card", "Field", d(1, -65, 0, 34), px(9, 8), "TextBox")
+        UI.create("UIPadding", entry, { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 8) })
+        entry.PlaceholderText = o.Placeholder or "Add a tag"
+        local bar = u.box(frame, nil, nil, d(1, -20, 0, 33), px(10, 50), "ScrollingFrame")
+        bar.CanvasSize = UDim2.new()
+        bar.AutomaticCanvasSize = Enum.AutomaticSize.X
+        bar.ScrollingDirection = Enum.ScrollingDirection.X
+        bar.ScrollBarThickness = 2
+        UI.stack(bar, 5, true)
+        local function add()
+            local tag = entry.Text:match("^%s*(.-)%s*$")
+            if tag == "" then return end
+            local tags = c:Get()
+            if table.find(tags, tag) or #tags >= (o.Max or 24) then return end
+            entry.Text = ""
+            table.insert(tags, tag)
+            c:Change(tags)
+            bar.CanvasPosition = Vector2.new(math.max(0, bar.AbsoluteCanvasSize.X - bar.AbsoluteWindowSize.X), 0)
+        end
+        u.iconButton(frame, "plus", d(1, -43, 0, 8), 34, add, "Ink", "Primary")
+        m:Connect(entry.FocusLost, function(enter)
+            if enter then add() end
+        end)
+        return c:Ready(function(tags)
+            local scope = m:Give(C.Maid.new(), "tags")
+            local a = UI.new(scope, o)
+            for i, tag in tags do
+                local width = math.clamp(40 + 8 * (utf8.len(tag) or #tag), 54, 140)
+                local chip = scope:Give(a.box(bar, "Tonal", "Pill", px(width, 26), nil, "TextButton"))
+                chip.LayoutOrder = i
+                a.text(chip, tag, d(1, -32, 1, 0), px(10, 0), "Text", 13)
+                a.icon(chip, "close", d(1, -21, 0.5, -7), 14, "Primary")
+                a.tap(chip, function()
+                    local list = c:Get()
+                    table.remove(list, i)
+                    c:Change(list)
+                end)
+            end
+        end, function(tags)
+            local normalized, seen = {}, {}
+            for _, tag in tags do
+                local value = tostring(tag):match("^%s*(.-)%s*$")
+                if value ~= "" and not seen[value] and #normalized < (o.Max or 24) then
+                    table.insert(normalized, value)
+                    seen[value] = true
+                end
+            end
+            return normalized
+        end)
+    end
+    return TagEditor
+end
 modules["Components.Toggle"] = function()
     --!optimize 2
     local C = getModule("Core.Control")
     local UI = C.UI
     local px, d = UI.px, UI.d
 
+    local Bindings = getModule("Core.Bindings")
     local Toggle = {}
     function Toggle.new(parent, options)
         local o = options or {}
@@ -3002,8 +6471,9 @@ modules["Components.Toggle"] = function()
         local btn = u.box(root, if o.Compact then nil else "High", 10, nil, nil, "TextButton")
         local border = u.stroke(btn)
         border.Enabled = not o.Compact
-        local left = if tile then 38 else (if o.Compact then 0 else 12)
-        local w = if tile then 10 elseif o.Keybind then 94 else 64
+        local inset = o.Padding or u.style().Padding or 12
+        local left = if tile then 38 else inset
+        local w = if tile then 12 elseif o.Keybind then inset + 126 else inset + 52
         local label = u.text(
             btn,
             o.Title or "",
@@ -3020,7 +6490,7 @@ modules["Components.Toggle"] = function()
             "High",
             if radio then 999 elseif tile then 4 else 999,
             if tile then px(15, 15) else px(42, 25),
-            if tile then d(0, 13, 0.5, -8) else d(1, if o.Compact then -42 else -54, 0.5, -13)
+            if tile then d(0, 13, 0.5, -8) else d(1, -42 - inset, 0.5, -13)
         )
         local rim = u.stroke(track, "Sub", 1.4)
         local thumb = u.box(track, "Sub", "Pill", px(16, 16))
@@ -3035,6 +6505,34 @@ modules["Components.Toggle"] = function()
         local pulse = C.Motion.value(m, 0, "highlight", function(x)
             btn.BackgroundTransparency = if o.Compact then 1 else 0.22 * x
         end)
+        local hold, location = 0, 0
+        local function shape(x)
+            location = x
+            local t = math.clamp(x, 0, 1)
+            local stretch = math.sin(t * math.pi) * 4 + hold * 3
+            thumb.Size = px(16 + 4 * t + stretch, 16 + 4 * t - stretch * 0.35)
+            thumb.Position = d(0, 12 + 17 * x + (1 - 2 * t) * hold * 1.5, 0.5, 0)
+        end
+        if not tile then
+            local press = C.Motion.value(m, 0, "press", function(x)
+                hold = x
+                shape(location)
+            end)
+            m:Connect(btn.InputBegan, function(i)
+                if
+                    i.UserInputType == Enum.UserInputType.MouseButton1
+                    or i.UserInputType == Enum.UserInputType.Touch
+                then
+                    if not C.Motion.reduced then press(1) end
+                end
+            end)
+            m:Connect(btn.InputEnded, function()
+                press(0)
+            end)
+            m:Connect(btn.MouseLeave, function()
+                press(0)
+            end)
+        end
         local slide = C.Motion.value(m, 0, "thumb", function(x)
             local t = math.clamp(x, 0, 1)
             local theme = u.theme()
@@ -3049,9 +6547,7 @@ modules["Components.Toggle"] = function()
                 btn.BackgroundColor3 = theme.High:Lerp(theme.Tonal, 0.55 * t)
                 border.Color = theme.Line:Lerp(theme.Primary, t)
             else
-                local stretch = math.sin(t * math.pi) * 4
-                thumb.Size = px(16 + 4 * t + stretch, 16 + 4 * t - stretch * 0.35)
-                thumb.Position = d(0, 12 + 17 * x, 0.5, 0)
+                shape(x)
                 thumb.BackgroundColor3 = theme.Sub:Lerp(theme.Tonal, t)
             end
         end)
@@ -3075,14 +6571,16 @@ modules["Components.Toggle"] = function()
             end)
         end
         if o.Keybind then
-            local input = game:GetService("UserInputService")
-            local code = if typeof(o.Keybind) == "EnumItem" then o.Keybind else Enum.KeyCode[o.Keybind]
-            u.label(u.box(btn, "Tonal", 5, px(22, 19), d(1, -83, 0.5, -10)), code.Name, "Primary", 12)
-            m:Connect(input.InputBegan, function(i, processed)
-                if not processed and not c.locked and i.KeyCode == code and C.Motion.visible(root) then
-                    activate()
-                end
-            end)
+            local binding = Bindings.register(m, {
+                Value = o.Keybind,
+                Group = o.BindingGroup,
+                Title = o.Title,
+                Enabled = function()
+                    return not c.locked and C.Motion.visible(root)
+                end,
+                OnPress = activate,
+            })
+            u.label(u.box(btn, "Tonal", 6, px(67, 21), d(1, -inset - 117, 0.5, -10)), binding.value, "Primary", 12)
         end
         u.tap(btn, activate, 0.985)
         return c:Ready(function(v, snap)
@@ -3153,8 +6651,866 @@ modules["Components.VerticalTabSection"] = function()
         end,
     }
 end
+modules["Components.VideoPlayer"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local VideoPlayer = {}
+    function VideoPlayer.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "VideoPlayer", o.VideoHeight or 232, o.Video or o.VideoId or "")
+        local u, m, root = c.u, c.m, c.Root
+        local box = u.box(root, "High", 14)
+        local holder = u.box(box, "Surface", 10, d(1, -16, 1, -91), px(8, 8))
+        local message = u.label(holder, "Enter a Roblox video ID", "Sub", 13)
+        local entry = u.box(box, "Card", 10, d(1, -99, 0, 32), d(0, 9, 1, -73), "TextBox")
+        UI.create("UIPadding", entry, { PaddingLeft = UDim.new(0, 9) })
+        entry.PlaceholderText = "Video asset ID"
+        local video
+        local play, label = u.button(box, "Play", "Tonal", "Text", 10, px(74, 32), d(1, -83, 1, -73), function()
+            if not video then
+                entry:CaptureFocus()
+                return
+            end
+            if video.Playing then
+                video:Pause()
+            else
+                video:Play()
+            end
+        end)
+        local bar = u.box(box, "Line", "Pill", d(1, -106, 0, 7), d(0, 13, 1, -24), "TextButton")
+        local fill = u.box(bar, "Primary", "Pill", d(0, 0, 1, 0))
+        local readout = u.text(box, "", px(82, 22), d(1, -89, 1, -32), "Sub", 12)
+        local function sync()
+            if not video then return end
+            local length = video.TimeLength
+            local time = video.TimePosition
+            readout.Text = math.floor(time) .. " / " .. math.floor(length) .. " s"
+            fill.Size = d(if length > 0 then math.clamp(time / length, 0, 1) else 0, 0, 1, 0)
+            label.Text = if video.Playing then "Pause" else "Play"
+        end
+        UI.pointer(m, bar, function(x)
+            if video and video.IsLoaded then
+                video.TimePosition = x * video.TimeLength
+                sync()
+            end
+        end)
+        m:Connect(entry.FocusLost, function()
+            if entry.Text ~= c.value then c:Change(entry.Text) end
+        end)
+        C.Motion.watch(m, root, function()
+            if video and not C.Motion.visible(root) then video:Pause() end
+        end)
+        function c:Play()
+            if video and not c.locked and C.Motion.visible(root) then video:Play() end
+        end
+        function c:Pause()
+            if video then video:Pause() end
+        end
+        function c:Seek(time)
+            if video then
+                video.TimePosition = math.clamp(time, 0, video.TimeLength)
+                sync()
+            end
+        end
+        local current
+        return c:Ready(function(v)
+            if current == v then return end
+            current = v
+            entry.Text = v
+            local group = m:Give(C.Maid.new(), "media")
+            video = nil
+            message.Visible = true
+            message.Text = if v == "" then "Enter a Roblox video ID" else "Loading video..."
+            readout.Text = ""
+            fill.Size = d(0, 0, 1, 0)
+            play.Interactable = false
+            label.Text = "Play"
+            if v == "" then return end
+            local clip = group:Give(UI.create("VideoFrame", holder, {
+                BackgroundTransparency = 1,
+                Size = UI.full,
+                Looped = o.Looped == true,
+                Volume = math.clamp(o.Volume or 0.5, 0, 1),
+            }))
+            video = clip
+            local function loaded()
+                if group.dead or not clip.IsLoaded then return end
+                message.Visible = false
+                play.Interactable = true
+                sync()
+            end
+            group:Connect(clip.Loaded, loaded)
+            group:Connect(clip:GetPropertyChangedSignal("Playing"), sync)
+            group:Connect(clip:GetPropertyChangedSignal("TimePosition"), sync)
+            group:Connect(clip.Ended, sync)
+            clip.Video = "rbxassetid://" .. v
+            loaded()
+            group:Give(task.delay(12, function()
+                if not clip.IsLoaded then message.Text = "Video unavailable or not permitted" end
+            end))
+        end, function(v)
+            local id = tostring(v):gsub("^rbxassetid://", "")
+            return if id:match("^%d+$") then id else ""
+        end)
+    end
+    return VideoPlayer
+end
+modules["Components.XYPad"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI = C.UI
+    local px, d = UI.px, UI.d
+
+    local XYPad = {}
+    function XYPad.new(parent, options)
+        local o = options or {}
+        local c = C.new(parent, o, "XYPad", 166, { 0.5, 0.5 })
+        local u, m, root = c.u, c.m, c.Root
+        local pad = u.box(root, "High", 14, nil, nil, "TextButton")
+        u.text(pad, o.Title or "Position", d(1, -112, 0, 20), px(12, 9), "Text", 14, true)
+        local output =
+            u.text(pad, "", px(103, 22), d(1, -115, 0, 8), "Primary", 13, true, Enum.TextXAlignment.Right)
+        local plane = u.box(pad, "Surface", 9, d(1, -26, 1, -51), px(13, 37))
+        for i = 1, 3 do
+            u.box(plane, "Line", nil, d(1, 0, 0, 1), d(0, 0, i / 4, 0))
+            u.box(plane, "Line", nil, d(0, 1, 1, 0), d(i / 4, 0, 0, 0))
+        end
+        local v = u.box(plane, "Primary", nil, d(0, 1, 1, 0))
+        local h = u.box(plane, "Primary", nil, d(1, 0, 0, 1))
+        v.BackgroundTransparency = 0.45
+        h.BackgroundTransparency = 0.45
+        local spot = u.box(plane, "Primary", "Pill", px(15, 15))
+        spot.AnchorPoint = UI.center
+        u.stroke(spot, "Surface", 2)
+        local moving = false
+        local setX = C.Motion.value(m, 0.5, "slider", function(x)
+            spot.Position = d(x, 0, spot.Position.Y.Scale, 0)
+            v.Position = d(x, 0, 0, 0)
+        end)
+        local setY = C.Motion.value(m, 0.5, "slider", function(y)
+            spot.Position = d(spot.Position.X.Scale, 0, y, 0)
+            h.Position = d(0, 0, y, 0)
+        end)
+        UI.pointer(m, plane, function(x, y)
+            moving = true
+            c:Change({ x, y })
+        end, function()
+            moving = false
+        end)
+        m:Connect(pad.InputBegan, function(i)
+            local x, y = c.value[1], c.value[2]
+            local step = o.Step or 0.01
+            if i.KeyCode == Enum.KeyCode.Left then
+                x -= step
+            elseif i.KeyCode == Enum.KeyCode.Right then
+                x += step
+            elseif i.KeyCode == Enum.KeyCode.Up then
+                y -= step
+            elseif i.KeyCode == Enum.KeyCode.Down then
+                y += step
+            else
+                return
+            end
+            c:Change({ x, y })
+        end)
+        return c:Ready(function(value, snap)
+            setX(value[1], snap or moving)
+            setY(value[2], snap or moving)
+            output.Text = string.format("X %d   Y %d", math.round(value[1] * 100), math.round(value[2] * 100))
+        end, function(value)
+            return { math.clamp(value[1], 0, 1), math.clamp(value[2], 0, 1) }
+        end)
+    end
+    return XYPad
+end
+modules["Core.AudioLibrary"] = function()
+    --!optimize 2
+    -- Music state contains titles and provider IDs only. Playback and HTTP stay outside saved profiles.
+    local Library = {}
+    local function trim(value)
+        return (tostring(value or ""):match("^%s*(.-)%s*$"))
+    end
+    local function title(value, limit)
+        local text = trim(value):gsub("%c", " ")
+        if not utf8.len(text) then return "" end
+        return text:sub(1, (utf8.offset(text, limit + 1) or #text + 1) - 1)
+    end
+    local function videoId(s)
+        return type(s) == "string" and #s == 11 and s:match("^[%w_%-]+$") ~= nil
+    end
+    local function assetId(s)
+        return type(s) == "string" and #s <= 16 and s:match("^[1-9]%d*$") ~= nil
+    end
+    function Library.parse(text, source)
+        local value = trim(text)
+        local roblox = value:match("^rbxassetid://(%d+)$")
+        if roblox and assetId(roblox) then return "Roblox", roblox end
+        if source == "YouTube" and videoId(value) then return "YouTube", value end
+        if assetId(value) then return "Roblox", value end
+        local host, path = value:match("^https?://([^/]+)/(.+)$")
+        if not host then return nil end
+        host = host:lower():gsub("^www%.", "")
+        if
+            host == "youtu.be"
+            or host == "youtube.com"
+            or host == "m.youtube.com"
+            or host == "music.youtube.com"
+        then
+            local id = if host == "youtu.be"
+                then path:match("^([%w_%-]+)")
+                else path:match("[?&]v=([%w_%-]+)") or path:match("^shorts/([%w_%-]+)") or path:match(
+                    "^embed/([%w_%-]+)"
+                ) or path:match("^live/([%w_%-]+)")
+            if videoId(id) then return "YouTube", id end
+        elseif host == "roblox.com" or host == "create.roblox.com" or host == "assetdelivery.roblox.com" then
+            local id = path:match("^library/(%d+)")
+                or path:match("^catalog/(%d+)")
+                or path:match("^store/asset/(%d+)")
+                or path:match("[?&]id=(%d+)")
+            if assetId(id) then return "Roblox", id end
+        end
+        return nil
+    end
+    function Library.track(source, id, name, artist)
+        id = tostring(id)
+        assert(
+            (source == "YouTube" and videoId(id)) or (source == "Roblox" and assetId(id)),
+            "Invalid audio identifier"
+        )
+        local clean = title(name, 92)
+        return {
+            source = source,
+            id = id,
+            name = if clean == "" then source .. " · " .. id else clean,
+            artist = title(artist, 54),
+        }
+    end
+    function Library.key(t)
+        return t.source .. ":" .. t.id
+    end
+    function Library.decode(value)
+        local result = { items = {}, volume = 0.5, lists = { "Playlist" }, active = "Playlist" }
+        if value == nil or value == "[]" or value == "" then return result end
+        assert(type(value) == "string" and #value <= 49152, "Invalid music profile size")
+        local data = game:GetService("HttpService"):JSONDecode(value)
+        assert(type(data) == "table" and type(data.items) == "table", "Invalid music profile")
+        if type(data.volume) == "number" and data.volume == data.volume then
+            result.volume = math.clamp(data.volume, 0, 1)
+        end
+        for _, list in ipairs(data.lists or {}) do
+            if
+                type(list) == "string"
+                and #list <= 48
+                and trim(list) ~= ""
+                and not table.find(result.lists, list)
+                and #result.lists < 12
+            then
+                table.insert(result.lists, list)
+            end
+        end
+        if table.find(result.lists, data.active) then result.active = data.active end
+        local seen = {}
+        for _, item in ipairs(data.items) do
+            local track = Library.track(item.source, item.id, item.name, item.artist)
+            local key = Library.key(track)
+            track.liked = item.liked == true
+            track.inLists = {}
+            for _, list in ipairs(result.lists) do
+                if type(item.inLists) == "table" and item.inLists[list] == true then track.inLists[list] = true end
+            end
+            if not seen[key] and (track.liked or next(track.inLists)) then
+                table.insert(result.items, track)
+                seen[key] = true
+            end
+        end
+        return result
+    end
+    function Library.find(data, t)
+        if not t then return nil end
+        local key = Library.key(t)
+        for i, entry in ipairs(data.items) do
+            if Library.key(entry) == key then return entry, i end
+        end
+        return nil
+    end
+    function Library.toggle(data, track, like, desired)
+        local item, index = Library.find(data, track)
+        if not item then
+            item = Library.track(track.source, track.id, track.name, track.artist)
+            item.inLists = {}
+            table.insert(data.items, item)
+            index = #data.items
+        end
+        if like then
+            item.liked = if desired ~= nil then desired else not item.liked
+        else
+            local enabled = if desired ~= nil then desired else not item.inLists[data.active]
+            item.inLists[data.active] = if enabled then true else nil
+        end
+        if not item.liked and next(item.inLists) == nil then table.remove(data.items, index) end
+        return item
+    end
+    function Library.searchRoblox(query)
+        local params = Instance.new("AudioSearchParams")
+        params.SearchKeyword = query
+        params.MaxPageSize = 24
+        local assets = game:GetService("AssetService")
+        local ok, pages = pcall(function()
+            return assets:SearchAudioAsync(params)
+        end)
+        params:Destroy()
+        assert(ok, "Roblox audio search is unavailable")
+        local rows = {}
+        for _, info in ipairs(pages:GetCurrentPage()) do
+            local id = tostring(info.Id)
+            if assetId(id) then table.insert(rows, Library.track("Roblox", id, info.Title, info.Artist)) end
+        end
+        return rows
+    end
+    function Library.resolve(source, id)
+        if source == "YouTube" then return Library.track(source, id) end
+        local ok, info = pcall(function()
+            return game:GetService("MarketplaceService"):GetProductInfoAsync(tonumber(id), Enum.InfoType.Asset)
+        end)
+        if ok and info then
+            if info.AssetTypeId ~= Enum.AssetType.Audio.Value then
+                return nil, "The ID is not a Roblox audio asset"
+            end
+            return Library.track(source, id, info.Name, info.Creator and info.Creator.Name)
+        end
+        -- Search metadata can be private even for assets shared with this experience.
+        return Library.track(source, id)
+    end
+    function Library.command(request, op, value)
+        if type(request) ~= "function" then return nil, "No local HTTP adapter" end
+        local http = game:GetService("HttpService")
+        local ok, body = pcall(function()
+            local result = request({
+                Url = "http://127.0.0.1:8765/api",
+                Method = "POST",
+                Headers = { ["Content-Type"] = "application/json", ["X-Polymorph"] = "1" },
+                Body = http:JSONEncode({ op = op, value = value }),
+            })
+            return http:JSONDecode(result.Body)
+        end)
+        if not ok or type(body) ~= "table" then return nil, "Start tools/music.py and open the player" end
+        if not body.ok then return nil, body.error or "Player unavailable" end
+        return body
+    end
+    return Library
+end
+modules["Core.BaseCatalog"] = function()
+    --!optimize 2
+    local Catalog = {
+        Accordion = function()
+            return getModule("Components.Accordion")
+        end,
+        AnimatedText = function()
+            return getModule("Components.AnimatedText")
+        end,
+        Avatar = function()
+            return getModule("Components.Avatar")
+        end,
+        AvatarGroup = function()
+            return getModule("Components.AvatarGroup")
+        end,
+        Background = function()
+            return getModule("Components.Background")
+        end,
+        Badges = function()
+            return getModule("Components.Badges")
+        end,
+        BezierCurve = function()
+            return getModule("Components.BezierCurve")
+        end,
+        Breadcrumbs = function()
+            return getModule("Components.Breadcrumbs")
+        end,
+        Button = function()
+            return getModule("Components.Button")
+        end,
+        Calendar = function()
+            return getModule("Components.Calendar")
+        end,
+        CardCheckbox = function()
+            return getModule("Components.CardCheckbox")
+        end,
+        CardRadio = function()
+            return getModule("Components.CardRadio")
+        end,
+        Carousel = function()
+            return getModule("Components.Carousel")
+        end,
+        CodeBlock = function()
+            return getModule("Components.CodeBlock")
+        end,
+        Colorpicker = function()
+            return getModule("Components.Colorpicker")
+        end,
+        Combobox = function()
+            return getModule("Components.Combobox")
+        end,
+        CommandPalette = function()
+            return getModule("Components.CommandPalette")
+        end,
+        ConnectedButtonGroup = function()
+            return getModule("Components.ConnectedButtonGroup")
+        end,
+        Console = function()
+            return getModule("Components.Console")
+        end,
+        ContextMenu = function()
+            return getModule("Components.ContextMenu")
+        end,
+        ContrastMeter = function()
+            return getModule("Components.ContrastMeter")
+        end,
+        Countdown = function()
+            return getModule("Components.Countdown")
+        end,
+        DataTable = function()
+            return getModule("Components.DataTable")
+        end,
+        DateTimePicker = function()
+            return getModule("Components.DateTimePicker")
+        end,
+        Dialog = function()
+            return getModule("Components.Dialog")
+        end,
+        DismissibleTags = function()
+            return getModule("Components.DismissibleTags")
+        end,
+        Dividers = function()
+            return getModule("Components.Dividers")
+        end,
+        Dropdown = function()
+            return getModule("Components.Dropdown")
+        end,
+        EmptyState = function()
+            return getModule("Components.EmptyState")
+        end,
+        Error = function()
+            return getModule("Components.Error")
+        end,
+        FABDock = function()
+            return getModule("Components.FABDock")
+        end,
+        FileDropzone = function()
+            return getModule("Components.FileDropzone")
+        end,
+        FilterChips = function()
+            return getModule("Components.FilterChips")
+        end,
+        FloatingHUD = function()
+            return getModule("Components.FloatingHUD")
+        end,
+        GradientEditor = function()
+            return getModule("Components.GradientEditor")
+        end,
+        History = function()
+            return getModule("Components.History")
+        end,
+        HorizontalTabs = function()
+            return getModule("Components.HorizontalTabs")
+        end,
+        ImageCard = function()
+            return getModule("Components.ImageCard")
+        end,
+        ImageCarousel = function()
+            return getModule("Components.ImageCarousel")
+        end,
+        ImageCompare = function()
+            return getModule("Components.ImageCompare")
+        end,
+        InlineAlert = function()
+            return getModule("Components.InlineAlert")
+        end,
+        Input = function()
+            return getModule("Components.Input")
+        end,
+        KeySystem = function()
+            return getModule("Components.KeySystem")
+        end,
+        KeyValueTable = function()
+            return getModule("Components.KeyValueTable")
+        end,
+        Keybind = function()
+            return getModule("Components.Keybind")
+        end,
+        Keycaps = function()
+            return getModule("Components.Keycaps")
+        end,
+        Link = function()
+            return getModule("Components.Link")
+        end,
+        LiveGraph = function()
+            return getModule("Components.LiveGraph")
+        end,
+        LuaTextarea = function()
+            return getModule("Components.LuaTextarea")
+        end,
+        ModeSwitcher = function()
+            return getModule("Components.ModeSwitcher")
+        end,
+        MusicPlayer = function()
+            return getModule("Components.MusicPlayer")
+        end,
+        Notification = function()
+            return getModule("Components.Notification")
+        end,
+        NumberStepper = function()
+            return getModule("Components.NumberStepper")
+        end,
+        OpenButton = function()
+            return getModule("Components.OpenButton")
+        end,
+        Pagination = function()
+            return getModule("Components.Pagination")
+        end,
+        Paragraph = function()
+            return getModule("Components.Paragraph")
+        end,
+        PasswordInput = function()
+            return getModule("Components.PasswordInput")
+        end,
+        PlayerPicker = function()
+            return getModule("Components.PlayerPicker")
+        end,
+        Popup = function()
+            return getModule("Components.Popup")
+        end,
+        Progress = function()
+            return getModule("Components.Progress")
+        end,
+        Quote = function()
+            return getModule("Components.Quote")
+        end,
+        RadialWheel = function()
+            return getModule("Components.RadialWheel")
+        end,
+        Rating = function()
+            return getModule("Components.Rating")
+        end,
+        SearchInput = function()
+            return getModule("Components.SearchInput")
+        end,
+        Section = function()
+            return getModule("Components.Section")
+        end,
+        SegmentedControl = function()
+            return getModule("Components.SegmentedControl")
+        end,
+        SegmentedKeyInput = function()
+            return getModule("Components.SegmentedKeyInput")
+        end,
+        Skeleton = function()
+            return getModule("Components.Skeleton")
+        end,
+        SlideOverDrawer = function()
+            return getModule("Components.SlideOverDrawer")
+        end,
+        Slider = function()
+            return getModule("Components.Slider")
+        end,
+        Snackbar = function()
+            return getModule("Components.Snackbar")
+        end,
+        SortableList = function()
+            return getModule("Components.SortableList")
+        end,
+        Space = function()
+            return getModule("Components.Space")
+        end,
+        SplitButton = function()
+            return getModule("Components.SplitButton")
+        end,
+        Spreadsheet = function()
+            return getModule("Components.Spreadsheet")
+        end,
+        Stat = function()
+            return getModule("Components.Stat")
+        end,
+        Stepper = function()
+            return getModule("Components.Stepper")
+        end,
+        Stopwatch = function()
+            return getModule("Components.Stopwatch")
+        end,
+        TagEditor = function()
+            return getModule("Components.TagEditor")
+        end,
+        Toggle = function()
+            return getModule("Components.Toggle")
+        end,
+        Tooltip = function()
+            return getModule("Components.Tooltip")
+        end,
+        TopbarTags = function()
+            return getModule("Components.TopbarTags")
+        end,
+        TreeView = function()
+            return getModule("Components.TreeView")
+        end,
+        VerticalTabSection = function()
+            return getModule("Components.VerticalTabSection")
+        end,
+        VideoPlayer = function()
+            return getModule("Components.VideoPlayer")
+        end,
+        XYPad = function()
+            return getModule("Components.XYPad")
+        end,
+    }
+    return Catalog
+end
+modules["Core.Bindings"] = function()
+    --!optimize 2
+    local Input = game:GetService("UserInputService")
+    local Maid = getModule("Core.Maid")
+    local Signal = getModule("Core.Signal")
+    local B = {}
+    local aliases = {
+        control = "Ctrl",
+        ctrl = "Ctrl",
+        shift = "Shift",
+        alt = "Alt",
+        option = "Alt",
+        cmd = "Meta",
+        meta = "Meta",
+        mouse1 = "MouseButton1",
+        mouse2 = "MouseButton2",
+        mouse3 = "MouseButton3",
+    }
+    local order = { "Ctrl", "Shift", "Alt", "Meta" }
+    local mods = {
+        LeftControl = "Ctrl",
+        RightControl = "Ctrl",
+        LeftShift = "Shift",
+        RightShift = "Shift",
+        LeftAlt = "Alt",
+        RightAlt = "Alt",
+        LeftMeta = "Meta",
+        RightMeta = "Meta",
+    }
+    local names = {}
+    for _, code in Enum.KeyCode:GetEnumItems() do
+        names[code.Name:lower()] = code.Name
+    end
+    for i = 1, 3 do
+        names["mousebutton" .. i] = "MouseButton" .. i
+    end
+    local entries = {}
+    local scope, listening, candidate
+    local pressed = {}
+    local function compose(base, held)
+        local chord = ""
+        for _, m in order do
+            if held[m] then
+                chord ..= m .. "+"
+            end
+        end
+        return chord .. base
+    end
+    function B.format(value)
+        if typeof(value) == "EnumItem" then value = value.Name end
+        if not value or value == "" or value == "None" or value == "Unbound" then return "Unbound" end
+        local held, base = {}, nil
+        for part in tostring(value):lower():gmatch("[^+%s]+") do
+            local token = aliases[part] or names[part]
+            if table.find(order, token or "") then
+                held[token] = true
+            elseif token and token ~= "Unknown" and not base then
+                base = token
+            else
+                return nil
+            end
+        end
+        return if base then compose(base, held) else nil
+    end
+    local function nameOf(i)
+        if i.KeyCode ~= Enum.KeyCode.Unknown then return i.KeyCode.Name end
+        if i.UserInputType.Name:match("^MouseButton%d$") then return i.UserInputType.Name end
+    end
+    local function stop(msg)
+        local item = listening
+        listening, candidate = nil, nil
+        if item then item.Changed:Fire(msg) end
+    end
+    local function active(item)
+        return not item.disabled and (not item.enabled or item.enabled())
+    end
+    local function conflict(item, chord)
+        if chord == "Unbound" then return nil end
+        for _, other in entries do
+            if other ~= item and item.group == other.group and other.value == chord then return other.title end
+        end
+    end
+    local function capture(value)
+        local item = listening
+        if not item then return end
+        local other = conflict(item, value)
+        if other then
+            stop("Used by " .. other)
+            return
+        end
+        stop()
+        item.change(value)
+    end
+    local function begin(i, processed)
+        local name = nameOf(i)
+        if not name or Input:GetFocusedTextBox() then return end
+        local held = {}
+        for key, mod in mods do
+            if key ~= name and Input:IsKeyDown(Enum.KeyCode[key]) then held[mod] = true end
+        end
+        if listening then
+            if name == "Escape" then
+                stop()
+                return
+            end
+            if name == "Backspace" or name == "Delete" then
+                capture("Unbound")
+                return
+            end
+            if mods[name] then
+                candidate = name
+                return
+            end
+            capture(compose(name, held))
+            return
+        end
+        if processed then return end
+        local chord = compose(name, held)
+        for _, item in entries do
+            if chord == item.value and active(item) then
+                if item.mode == "Toggle" then
+                    item.on = not item.on
+                else
+                    item.on = true
+                end
+                pressed[item] = name
+                item.Changed:Fire()
+                if item.press then
+                    task.spawn(
+                        item.press,
+                        if i.KeyCode == Enum.KeyCode.Unknown then i.UserInputType else i.KeyCode,
+                        item.on
+                    )
+                end
+            end
+        end
+    end
+    local function release(item)
+        pressed[item] = nil
+        if item.mode ~= "Toggle" then item.on = false end
+        if item.mode == "Hold" and item.release then task.spawn(item.release) end
+        item.Changed:Fire()
+    end
+    local function ended(i)
+        local name = nameOf(i)
+        if not name then return end
+        if listening and candidate == name then
+            capture(name)
+            return
+        end
+        for item, key in pressed do
+            if name == key or (mods[name] and item.value:find(mods[name] .. "+", 1, true)) then release(item) end
+        end
+    end
+    function B.register(m, o)
+        if not scope then
+            scope = Maid.new()
+            scope:Connect(Input.InputBegan, begin)
+            scope:Connect(Input.InputEnded, ended)
+            scope:Connect(Input.WindowFocusReleased, function()
+                stop()
+                for item in pressed do
+                    release(item)
+                end
+            end)
+            scope:Connect(Input.TextBoxFocused, function()
+                stop()
+            end)
+        end
+        local item = {
+            value = B.format(o.Value) or "Unbound",
+            mode = o.Mode or "Press",
+            on = false,
+            title = o.Title or "Shortcut",
+            change = o.Change,
+            enabled = o.Enabled,
+            press = o.OnPress,
+            release = o.OnRelease,
+            group = o.Group,
+            Changed = m:Give(Signal.new()),
+        }
+        if conflict(item, item.value) then item.value = "Unbound" end
+        table.insert(entries, item)
+        function item:set(v)
+            local chord = B.format(v)
+            if not chord then return false, "Invalid shortcut" end
+            local duplicate = conflict(self, chord)
+            if duplicate then return false, "Used by " .. duplicate end
+            if pressed[self] then release(self) end
+            self.value = chord
+            self.Changed:Fire()
+            return true
+        end
+        function item:listen()
+            if listening == self then
+                stop()
+                return
+            end
+            stop()
+            listening = self
+            self.Changed:Fire()
+        end
+        function item:listening()
+            return listening == self
+        end
+        function item:cancel()
+            if self:listening() then stop() end
+        end
+        m:Give(function()
+            item:cancel()
+            if pressed[item] then release(item) end
+            local index = table.find(entries, item)
+            if index then table.remove(entries, index) end
+            if #entries == 0 and scope then
+                scope:Destroy()
+                scope = nil
+            end
+        end)
+        return item
+    end
+    -- Validate replacements together so that two actions can swap shortcuts.
+    function B.replace(group, replacements)
+        local taken = {}
+        for _, item in entries do
+            if item.group == group then
+                local raw = replacements[item] or item.value
+                local chord = assert(B.format(raw), "Invalid shortcut " .. tostring(raw))
+                if chord ~= "Unbound" then
+                    assert(not taken[chord], "Shortcut already used: " .. chord)
+                    taken[chord] = true
+                end
+            end
+        end
+        for item in replacements do
+            item:set("Unbound")
+        end
+    end
+    function B.capturing()
+        return listening ~= nil
+    end
+    return B
+end
 modules["Core.Builder"] = function()
     --!optimize 2
+    local Bindings = getModule("Core.Bindings")
     local UI = getModule("Core.UI")
     local Maid = getModule("Core.Maid")
     local Signal = getModule("Core.Signal")
@@ -3173,6 +7529,11 @@ modules["Core.Builder"] = function()
         return copy(self.value)
     end
     function Handle:Set(v, silent)
+        if self.Kind == "Keybind" and self.Options.Controller then
+            local ok = self.Options.Controller:set(v)
+            if not ok then return self end
+            v = self.Options.Controller.value
+        end
         self.value = copy(v)
         if self.control then
             self.control:Set(v, silent)
@@ -3265,6 +7626,19 @@ modules["Core.Builder"] = function()
             "Refresh",
             "Collapse",
             "Toggle",
+            "Pause",
+            "Replay",
+            "Play",
+            "Listen",
+            "Clear",
+            "Pick",
+            "SetMode",
+            "SetView",
+            "Seek",
+            "Skip",
+            "SetVolume",
+            "Lists",
+            "Search",
         }
     do
         Handle[method] = function(self, ...)
@@ -3287,6 +7661,7 @@ modules["Core.Builder"] = function()
             opts.Max = opts.Range[2]
             opts.Step = opts.Increment
         end
+        if kind == "Primitive" or kind == "AnimationGallery" then opts.Window = w end
         opts.Style = Style.merge(w.options.Styles and w.options.Styles[kind], opts.Style)
         local h = setmetatable(
             { Kind = kind, Options = opts, tab = tab, m = w.m:Give(Maid.new()), parent = builder.parent, Title = opts.Title
@@ -3320,11 +7695,39 @@ modules["Core.Builder"] = function()
             elseif kind == "FilterChips" then
                 v = {}
             elseif kind == "Keybind" then
-                v = "F"
+                v = "Unbound"
             elseif kind == "Rating" or kind == "NumberStepper" then
                 v = 0
             end
         end
+        if kind == "Keybind" then
+            if opts.Action then
+                opts.Controller = assert(w.shortcuts[opts.Action], "Shortcut action must be Toggle or Search")
+                opts.Controller.owner = h
+                v = opts.Controller.value
+            else
+                v = Bindings.format(v) or "Unbound"
+                opts.Controller = Bindings.register(h.m, {
+                    Value = v,
+                    Group = w,
+                    Title = opts.Title,
+                    Mode = opts.Mode,
+                    OnPress = opts.OnPress,
+                    OnRelease = opts.OnRelease,
+                    Change = function(value)
+                        h:Set(value)
+                    end,
+                    Enabled = function()
+                        return not w.gated
+                            and not h.dead
+                            and not opts.Locked
+                            and (opts.Global ~= false or (h.Root and Cmotion.visible(h.Root)))
+                    end,
+                })
+            end
+        end
+        if kind == "Keybind" then v = opts.Controller.value end
+        if opts.Keybind then opts.BindingGroup = w end
         h.value = copy(v)
         h.initial = copy(v)
         h.initialAlpha = opts.Transparency or 0
@@ -3384,11 +7787,69 @@ modules["Core.Builder"] = function()
     for name in Catalog do
         Builder["Create" .. name] = Builder[name]
     end
+    Builder.Table = Builder.Spreadsheet
     Builder.Checkbox = Builder.CardCheckbox
+    Builder.ProgressBar = Builder.Progress
+    Builder.ChipGroup = Builder.FilterChips
+    Builder.Datepicker = Builder.DateTimePicker
+    Builder.Callout = Builder.InlineAlert
+    Builder.Toast = Builder.Notification
+    function Builder:RangeSlider(o)
+        local v = table.clone(o)
+        v.Variant = "Range"
+        return self:Slider(v)
+    end
+    function Builder:Spinner(o)
+        local v = table.clone(o or {})
+        v.Variant = v.Variant or "Spinner"
+        return self:Progress(v)
+    end
     Builder.Radio = Builder.CardRadio
     Builder.ColorPicker = Builder.Colorpicker
     Builder.Code = Builder.CodeBlock
     Builder.Divider = Builder.Dividers
+    -- Expose motion primitives on tabs, sections and cards as well as in the catalog.
+    for category, items in getModule("Core.PrimitiveCatalog") do
+        for _, label in items do
+            local key = label:gsub(" ", "")
+            if category == "Backgrounds" then
+                key ..= "Background"
+            end
+            if not Builder[key] then
+                Builder[key] = function(self, options)
+                    local opts = if type(options) == "table" then table.clone(options) else { Title = options }
+                    opts.Title = opts.Title or label
+                    if category == "Texts" or category == "Numbers" then
+                        opts.Effect = if key == "CountingNumber" then "Counting" else key:gsub("Text$", "")
+                        opts.Value = opts.Value or (if category == "Numbers" then 0 else opts.Title)
+                        return self:AnimatedText(opts)
+                    elseif category == "Backgrounds" then
+                        opts.Value = label:gsub(" ", "")
+                        if opts.Title == label then opts.Title = nil end
+                        return self:Background(opts)
+                    elseif key == "FlipButton" or key == "RippleButton" or key == "LiquidButton" then
+                        opts.Effect = key:gsub("Button$", "")
+                        return self:Button(opts)
+                    elseif key == "CopyButton" then
+                        local onCopy = opts.Callback
+                        opts.Callback = nil
+                        opts.Icon = opts.Icon or "copy"
+                        opts.Async = function()
+                            local ok, err =
+                                getModule("Core.Host").copy(opts.CopyValue or opts.Text or "", opts.CopyText)
+                            if not ok then error(err) end
+                            if onCopy then onCopy(true) end
+                            return true
+                        end
+                        return self:Button(opts)
+                    end
+                    opts.Primitive = label
+                    return self:Primitive(opts)
+                end
+            end
+            Builder["Create" .. key] = Builder["Create" .. key] or Builder[key]
+        end
+    end
     function Builder:Left()
         return self:Column(1)
     end
@@ -3423,6 +7884,7 @@ modules["Core.Builder"] = function()
     function Builder:Section(o)
         return group(self, "Section", o)
     end
+    Builder.Group = Builder.Section
     function Builder:Accordion(o)
         return group(self, "Accordion", o)
     end
@@ -3480,182 +7942,13 @@ modules["Core.Builder"] = function()
 end
 modules["Core.Catalog"] = function()
     --!optimize 2
-    local Catalog = {
-        Accordion = function()
-            return getModule("Components.Accordion")
-        end,
-        Avatar = function()
-            return getModule("Components.Avatar")
-        end,
-        AvatarGroup = function()
-            return getModule("Components.AvatarGroup")
-        end,
-        Badges = function()
-            return getModule("Components.Badges")
-        end,
-        BezierCurve = function()
-            return getModule("Components.BezierCurve")
-        end,
-        Breadcrumbs = function()
-            return getModule("Components.Breadcrumbs")
-        end,
-        Button = function()
-            return getModule("Components.Button")
-        end,
-        CardCheckbox = function()
-            return getModule("Components.CardCheckbox")
-        end,
-        CardRadio = function()
-            return getModule("Components.CardRadio")
-        end,
-        Carousel = function()
-            return getModule("Components.Carousel")
-        end,
-        CodeBlock = function()
-            return getModule("Components.CodeBlock")
-        end,
-        Colorpicker = function()
-            return getModule("Components.Colorpicker")
-        end,
-        Combobox = function()
-            return getModule("Components.Combobox")
-        end,
-        ConnectedButtonGroup = function()
-            return getModule("Components.ConnectedButtonGroup")
-        end,
-        ContextMenu = function()
-            return getModule("Components.ContextMenu")
-        end,
-        DataTable = function()
-            return getModule("Components.DataTable")
-        end,
-        DateTimePicker = function()
-            return getModule("Components.DateTimePicker")
-        end,
-        Dialog = function()
-            return getModule("Components.Dialog")
-        end,
-        DismissibleTags = function()
-            return getModule("Components.DismissibleTags")
-        end,
-        Dividers = function()
-            return getModule("Components.Dividers")
-        end,
-        Dropdown = function()
-            return getModule("Components.Dropdown")
-        end,
-        EmptyState = function()
-            return getModule("Components.EmptyState")
-        end,
-        Error = function()
-            return getModule("Components.Error")
-        end,
-        FABDock = function()
-            return getModule("Components.FABDock")
-        end,
-        FileDropzone = function()
-            return getModule("Components.FileDropzone")
-        end,
-        FilterChips = function()
-            return getModule("Components.FilterChips")
-        end,
-        HorizontalTabs = function()
-            return getModule("Components.HorizontalTabs")
-        end,
-        InlineAlert = function()
-            return getModule("Components.InlineAlert")
-        end,
-        Input = function()
-            return getModule("Components.Input")
-        end,
-        Keybind = function()
-            return getModule("Components.Keybind")
-        end,
-        Keycaps = function()
-            return getModule("Components.Keycaps")
-        end,
-        KeySystem = function()
-            return getModule("Components.KeySystem")
-        end,
-        LuaTextarea = function()
-            return getModule("Components.LuaTextarea")
-        end,
-        ModeSwitcher = function()
-            return getModule("Components.ModeSwitcher")
-        end,
-        Notification = function()
-            return getModule("Components.Notification")
-        end,
-        NumberStepper = function()
-            return getModule("Components.NumberStepper")
-        end,
-        OpenButton = function()
-            return getModule("Components.OpenButton")
-        end,
-        Pagination = function()
-            return getModule("Components.Pagination")
-        end,
-        Paragraph = function()
-            return getModule("Components.Paragraph")
-        end,
-        PasswordInput = function()
-            return getModule("Components.PasswordInput")
-        end,
-        Popup = function()
-            return getModule("Components.Popup")
-        end,
-        Progress = function()
-            return getModule("Components.Progress")
-        end,
-        Rating = function()
-            return getModule("Components.Rating")
-        end,
-        SearchInput = function()
-            return getModule("Components.SearchInput")
-        end,
-        Section = function()
-            return getModule("Components.Section")
-        end,
-        SegmentedControl = function()
-            return getModule("Components.SegmentedControl")
-        end,
-        SegmentedKeyInput = function()
-            return getModule("Components.SegmentedKeyInput")
-        end,
-        Skeleton = function()
-            return getModule("Components.Skeleton")
-        end,
-        SlideOverDrawer = function()
-            return getModule("Components.SlideOverDrawer")
-        end,
-        Slider = function()
-            return getModule("Components.Slider")
-        end,
-        Snackbar = function()
-            return getModule("Components.Snackbar")
-        end,
-        SplitButton = function()
-            return getModule("Components.SplitButton")
-        end,
-        Stepper = function()
-            return getModule("Components.Stepper")
-        end,
-        Toggle = function()
-            return getModule("Components.Toggle")
-        end,
-        Tooltip = function()
-            return getModule("Components.Tooltip")
-        end,
-        TopbarTags = function()
-            return getModule("Components.TopbarTags")
-        end,
-        TreeView = function()
-            return getModule("Components.TreeView")
-        end,
-        VerticalTabSection = function()
-            return getModule("Components.VerticalTabSection")
-        end,
-    }
+    local Catalog = table.clone(getModule("Core.BaseCatalog"))
+    Catalog.Primitive = function()
+        return getModule("Components.Primitive")
+    end
+    Catalog.AnimationGallery = function()
+        return getModule("Components.AnimationGallery")
+    end
     return Catalog
 end
 modules["Core.ConfigManager"] = function()
@@ -3665,6 +7958,7 @@ modules["Core.ConfigManager"] = function()
     local Theme = getModule("Core.ThemeRegistry")
     local Store = getModule("Core.ProfileStore")
     local Motion = getModule("Core.Motion")
+    local Bindings = getModule("Core.Bindings")
     local Signal = getModule("Core.Signal")
     local Config = {}
     Config.__index = Config
@@ -3759,6 +8053,7 @@ modules["Core.ConfigManager"] = function()
             if self.options.AutoSave and self.active then
                 self.window.m:Give(
                     task.delay(math.max(2, self.options.Debounce or 5), function()
+                        if not self.active or not self.dirty or self.loading then return end
                         local ok, msg = self:Save(self.active)
                         if not ok then self.Changed:Fire("error", msg) end
                     end),
@@ -3782,6 +8077,7 @@ modules["Core.ConfigManager"] = function()
             theme = Theme.current,
             tempo = Motion.tempo,
             reduced = Motion.reduced,
+            layout = self.window.layout,
             tab = self.window.selected and self.window.selected.Title,
             sidebar = self.window.collapsed,
             split = if self.window.secondary then self.window.secondary.Title else false,
@@ -3798,7 +8094,7 @@ modules["Core.ConfigManager"] = function()
             type(doc) == "table" and doc.schema == 1 and type(doc.values) == "table",
             "Unsupported profile schema"
         )
-        local pending = {}
+        local pending, keys = {}, {}
         for flag, entry in doc.values do
             local h = self.flags[flag]
             if h and not h.dead then
@@ -3811,13 +8107,16 @@ modules["Core.ConfigManager"] = function()
                         assert(type(v) == "string" or type(v) == "number", "Invalid list")
                     end
                 end
+                if h.Kind == "MusicPlayer" then getModule("Core.AudioLibrary").decode(entry.value) end
                 if entry.style then checkStyle(entry.style) end
                 if entry.transparency then
                     assert(type(entry.transparency) == "number" and h.Kind == "Colorpicker")
                 end
+                if h.Kind == "Keybind" and h.Options.Controller then keys[h.Options.Controller] = entry.value end
                 table.insert(pending, { h, entry })
             end
         end
+        Bindings.replace(self.window, keys)
         if doc.theme then
             local th = doc.theme
             assert(type(th.Name) == "string" and #th.Name <= 80)
@@ -3838,6 +8137,7 @@ modules["Core.ConfigManager"] = function()
             h:Set(item.value, true)
             if item.transparency then h:SetTransparency(item.transparency, true) end
         end
+        if doc.layout then self.window:SetLayout(doc.layout) end
         if type(doc.sidebar) == "boolean" then self.window:Collapse(doc.sidebar) end
         if doc.tab then self.window:SelectTab(doc.tab) end
         if doc.split then
@@ -3865,6 +8165,7 @@ modules["Core.ConfigManager"] = function()
         end
         self.loading = false
         if not ok then return false, tostring(err) end
+        self.window.m:Remove("autosave")
         self.generation += 1
         self.dirty = true
         if self.options.FireCallbacks then
@@ -3880,6 +8181,9 @@ modules["Core.ConfigManager"] = function()
     end
     function Config:Reset()
         self.loading = true
+        for _, h in self.flags do
+            if not h.dead and h.Kind == "Keybind" then h:Set("Unbound", true) end
+        end
         for _, h in self.flags do
             if not h.dead then h:Reset() end
         end
@@ -3914,6 +8218,7 @@ modules["Core.ConfigManager"] = function()
         local generation = self.generation
         local ok, rev = self:_call("save", name, json)
         if ok then
+            if self.generation == generation then self.window.m:Remove("autosave") end
             self.active = name
             self.versions[name] = rev
             self.dirty = self.generation ~= generation
@@ -3937,7 +8242,10 @@ modules["Core.ConfigManager"] = function()
         local ok, msg = self:_call("delete", name)
         if ok then
             self.versions[name] = nil
-            if self.active == name then self.active = nil end
+            if self.active == name then
+                self.window.m:Remove("autosave")
+                self.active = nil
+            end
             self.Changed:Fire("delete", name)
         end
         return ok, msg
@@ -3972,7 +8280,8 @@ modules["Core.Control"] = function()
     local Signal = getModule("Core.Signal")
     local Theme = getModule("Core.ThemeRegistry")
     local Portal = getModule("Core.OverlayPortal")
-    local Control = { UI = UI, Motion = Motion, Theme = Theme, Maid = Maid, Portal = Portal }
+    local Control =
+        { Host = getModule("Core.Host"), UI = UI, Motion = Motion, Theme = Theme, Maid = Maid, Portal = Portal }
     Control.__index = Control
     function Control.new(parent, opts, kind, height, default)
         local o = opts or {}
@@ -4017,9 +8326,9 @@ modules["Core.Control"] = function()
         self.Root.Interactable = not self.locked
         if render then
             render(self.value, true)
-            self.m:Connect(Theme.Changed, function()
+            self.u.onTheme = function()
                 render(self.value, true)
-            end)
+            end
         end
         return self
     end
@@ -4079,6 +8388,259 @@ modules["Core.Control"] = function()
     end
     Control.Unload = Control.Destroy
     return Control
+end
+modules["Core.Cursor"] = function()
+    --!optimize 2
+    local Input = game:GetService("UserInputService")
+    local Gui = game:GetService("GuiService")
+    local UI = getModule("Core.UI")
+    local Motion = getModule("Core.Motion")
+    local Maid = getModule("Core.Maid")
+
+    local Cursor = {}
+    local styles = { system = "System", arrow = "Arrow", crosshair = "Crosshair", ring = "Ring", image = "Image" }
+    local px, unit = UI.px, UDim2.fromScale
+    local owner
+    local mouse = Enum.UserInputType
+
+    local function number(value, default, low, high)
+        local n = tonumber(value)
+        return if n and n == n then math.clamp(n, low, high) else default
+    end
+
+    local function normalize(value)
+        local o = if type(value) == "table" then table.clone(value) else { Style = value }
+        o.Style = styles[string.lower(tostring(o.Style or (o.Image and "Image") or "System"))] or "System"
+        if o.Style == "Image" then
+            local id = tostring(o.Image or "")
+            if id == "" then o.Style = "System" end
+            o.Image = if id:match("^%d+$") then "rbxassetid://" .. id else id
+        end
+        o.Size = math.round(number(o.Size, 24, 12, 128))
+        o.Thickness = number(o.Thickness, 2, 1, o.Size / 5)
+        o.PressScale = number(o.PressScale, 0.84, 0.5, 1.5)
+        o.Offset = if typeof(o.Offset) == "Vector2" then o.Offset else Vector2.zero
+        local anchor = if o.Style == "Arrow" or o.Style == "Image" then Vector2.zero else UI.center
+        o.Hotspot = if typeof(o.Hotspot) == "Vector2" then o.Hotspot else anchor
+        return o
+    end
+
+    local function color(u, value, fallback)
+        if typeof(value) == "Color3" or typeof(u.theme()[value]) == "Color3" then return value end
+        if type(value) == "string" and value:match("^#?%x%x%x%x%x%x$") then return Color3.fromHex(value) end
+        return fallback
+    end
+
+    local function draw(scope, w, o)
+        local u = UI.new(scope, w.options)
+        local n, t = o.Size, o.Thickness
+        local ink = color(u, o.Color, if o.Style == "Image" then "White" else "Primary")
+        local edge = color(u, o.Outline, "Surface")
+        local border = if o.Outline == false then 0 else number(o.OutlineWidth, 1, 0, 4)
+        local root = scope:Give(UI.create("Frame", w.screen, {
+            Name = "Cursor",
+            Size = px(n, n),
+            AnchorPoint = o.Hotspot,
+            ZIndex = 100000,
+            BackgroundTransparency = 1,
+            Visible = false,
+            Active = false,
+            Interactable = false,
+            Selectable = false,
+        }))
+        local scale = UI.create("UIScale", root, {})
+        local press = Motion.value(scope, 1, "press", function(x)
+            scale.Scale = x
+        end)
+        local image
+        local function mark(x, y, width, height)
+            local line = u.box(root, ink, 999, px(width, height), UI.d(0.5, x, 0.5, y))
+            line.AnchorPoint = UI.center
+            if border > 0 then u.stroke(line, edge, border).Transparency = 0 end
+        end
+        if o.Style == "Image" then
+            image = UI.create("ImageLabel", root, {
+                BackgroundTransparency = 1,
+                Size = UI.full,
+                Image = o.Image,
+                ImageRectOffset = o.ImageRectOffset,
+                ImageRectSize = o.ImageRectSize,
+                ScaleType = Enum.ScaleType.Fit,
+                ImageTransparency = number(o.Transparency, 0, 0, 1),
+            })
+            u.bind(image, "ImageColor3", ink)
+        elseif o.Style == "Arrow" then
+            -- Tip is the click point. Keep the two paths coincident when pressing.
+            local points = {}
+            for _, p in
+                { { 0, 0 }, { 0.82, 0.48 }, { 0.51, 0.54 }, { 0.69, 0.88 }, { 0.52, 0.98 }, { 0.33, 0.63 }, {
+                    0.12,
+                    0.87,
+                } }
+            do
+                table.insert(points, Path2DControlPoint.new(unit(p[1], p[2])))
+            end
+            local function trace(tint, width, z)
+                local path =
+                    UI.create("Path2D", root, { Closed = true, Thickness = width, ZIndex = z, Visible = true })
+                path:SetControlPoints(points)
+                u.bind(path, "Color3", tint)
+            end
+            if border > 0 then trace(edge, t + border * 2, 1) end
+            trace(ink, t, 2)
+        else
+            if o.Style == "Ring" then
+                local function ring(tint, width, z)
+                    local circle = UI.centered(u.box(root, nil, 999, px(n - width, n - width)))
+                    circle.ZIndex = z
+                    u.stroke(circle, tint, width).Transparency = 0
+                end
+                if border > 0 then ring(edge, t + border * 2, 1) end
+                ring(ink, t, 2)
+            else
+                local gap = number(o.Gap, n * 0.18, 1, n * 0.4)
+                local length = math.max(1, n / 2 - gap)
+                for _, sign in { -1, 1 } do
+                    local dist = sign * (gap + length / 2)
+                    mark(dist, 0, length, t)
+                    mark(0, dist, t, length)
+                end
+            end
+            if o.Dot ~= false then
+                local diameter = number(o.Dot, t + 1, 1, n / 2)
+                mark(0, 0, diameter, diameter)
+            end
+        end
+        return root, press, image
+    end
+
+    local function isPointer(inputType)
+        return inputType ~= mouse.Touch and string.sub(inputType.Name, 1, 7) ~= "Gamepad"
+    end
+
+    local function attach(scope, w, o, suspended)
+        local root, press, image = draw(scope, w, o)
+        local focused, pointing = true, isPointer(Input:GetLastInputType())
+        local saved
+        local function release()
+            if owner ~= root then return end
+            owner = nil
+            Input.MouseIconEnabled = saved
+            if not scope.dead then
+                root.Visible = false
+                press(1, true)
+            end
+        end
+        scope:Give(release)
+
+        local function render(point)
+            if
+                scope.dead
+                or w.dead
+                or suspended()
+                or not focused
+                or not pointing
+                or not Input.MouseEnabled
+                or Input.MouseBehavior ~= Enum.MouseBehavior.Default
+                or Gui.MenuIsOpen
+                or not w.screen.Enabled
+                or (image and (not image.IsLoaded or image.ImageTransparency == 1))
+            then
+                release()
+                return
+            end
+            local target = if w.opened then w.Root else w.reopen.Root
+            local delta = point - target.AbsolutePosition
+            local size = target.AbsoluteSize
+            if
+                (not o.Everywhere and (delta.X < 0 or delta.Y < 0 or delta.X >= size.X or delta.Y >= size.Y))
+                or not Motion.visible(target)
+            then
+                release()
+                return
+            end
+            local localPoint = point - w.screen.AbsolutePosition + o.Offset
+            root.Position = px(math.round(localPoint.X), math.round(localPoint.Y))
+            if owner ~= root then
+                -- Hand over the native visibility flag intact when windows overlap.
+                if owner then
+                    if owner.Parent.DisplayOrder > w.screen.DisplayOrder then return end
+                    saved = owner:GetAttribute("NativeVisible")
+                    owner.Visible = false
+                else
+                    saved = Input.MouseIconEnabled
+                end
+                root:SetAttribute("NativeVisible", saved)
+                owner = root
+                root.Visible = true
+                Input.MouseIconEnabled = false
+            end
+        end
+        local function refresh()
+            render(Input:GetMouseLocation() - Gui:GetGuiInset())
+        end
+        scope:Connect(Input.InputChanged, function(i)
+            if i.UserInputType == mouse.MouseMovement then
+                pointing = true
+                render(Vector2.new(i.Position.X, i.Position.Y))
+            end
+        end)
+        scope:Connect(Input.InputBegan, function(i)
+            if i.UserInputType == mouse.MouseButton1 and owner == root then press(o.PressScale) end
+        end)
+        scope:Connect(Input.InputEnded, function(i)
+            if i.UserInputType == mouse.MouseButton1 then press(1) end
+        end)
+        scope:Connect(Input.LastInputTypeChanged, function(kind)
+            if kind ~= mouse.Keyboard then
+                pointing = isPointer(kind)
+                refresh()
+            end
+        end)
+        scope:Connect(Input.WindowFocusReleased, function()
+            focused = false
+            release()
+        end)
+        scope:Connect(Input.WindowFocused, function()
+            focused = true
+            refresh()
+        end)
+        scope:Connect(Gui:GetPropertyChangedSignal("MenuIsOpen"), refresh)
+        scope:Connect(Input:GetPropertyChangedSignal("MouseBehavior"), refresh)
+        scope:Connect(Input:GetPropertyChangedSignal("MouseEnabled"), refresh)
+        if image then scope:Connect(image:GetPropertyChangedSignal("IsLoaded"), refresh) end
+        Motion.watch(scope, w.Root, refresh)
+        Motion.watch(scope, w.reopen.Root, refresh)
+        return refresh
+    end
+
+    function Cursor.install(w)
+        local options, refresh
+        local suspended = false
+        function w:SetCursor(value)
+            if self.dead then return end
+            self.m:Remove("cursor")
+            options = normalize(value)
+            refresh = nil
+            if options.Style ~= "System" then
+                local scope = self.m:Give(Maid.new(), "cursor")
+                refresh = attach(scope, self, options, function()
+                    return suspended
+                end)
+            end
+            return self
+        end
+        function w:GetCursor()
+            return options.Style, table.clone(options)
+        end
+        function w:SuspendCursor(value)
+            suspended = value ~= false
+            if refresh then refresh() end
+        end
+        w:SetCursor(w.options.Cursor)
+    end
+
+    return Cursor
 end
 modules["Core.Drawing"] = function()
     --!optimize 2
@@ -4141,6 +8703,825 @@ modules["Core.Drawing"] = function()
         end, false)
     end
     return Drawing
+end
+modules["Core.Effects"] = function()
+    --!optimize 2
+    -- Animate UI timings and curves, adapted for the shared native scheduler.
+    local Motion = getModule("Core.Motion")
+    local UI = getModule("Core.UI")
+    local Maid = getModule("Core.Maid")
+    local Input = game:GetService("UserInputService")
+    local Effects = {}
+    local function sample(x, a, b)
+        local q = 1 - x
+        return 3 * x * q * (q * a + x * b) + x * x * x
+    end
+    -- Lookup tables are built once. Adjacent samples interpolate on the time axis.
+    local function bezier(x1, y1, x2, y2)
+        local values = table.create(257, 0)
+        for i = 1, 255 do
+            local l, r = 0, 1
+            for _ = 1, 15 do
+                local mid = (l + r) / 2
+                if sample(mid, x1, x2) < i / 256 then
+                    l = mid
+                else
+                    r = mid
+                end
+            end
+            values[i + 1] = sample((l + r) / 2, y1, y2)
+        end
+        values[257] = 1
+        return function(t)
+            if t <= 0 then return 0 end
+            if t >= 1 then return 1 end
+            local pos = t * 256
+            local base = math.floor(pos)
+            return values[base + 1] + (values[base + 2] - values[base + 1]) * (pos - base)
+        end
+    end
+    Effects.fill = bezier(0.4, 0, 0.2, 1)
+    Effects.out = bezier(0, 0, 0.58, 1)
+    Effects.inOut = bezier(0.42, 0, 0.58, 1)
+    Effects.ripple = bezier(0.16, 1, 0.3, 1)
+    function Effects.color(u, name)
+        if type(name) == "string" and name:sub(1, 1) == "#" then return Color3.fromHex(name) end
+        return u.get(name) or u.get("Primary")
+    end
+    function Effects.sequence(u, names)
+        local stops = {}
+        local count = math.min(12, #names)
+        if count < 2 then return ColorSequence.new(Effects.color(u, names[1] or "Primary")) end
+        for i = 1, count do
+            stops[i] = ColorSequenceKeypoint.new((i - 1) / (count - 1), Effects.color(u, names[i]))
+        end
+        return ColorSequence.new(stops)
+    end
+    -- A finite track removes itself on completion. Reduced motion paints the resting
+    -- frame immediately and hidden instances resume from their previous playhead.
+    function Effects.track(scope, root, step, rest, hz)
+        local active = false
+        local elapsed = 0
+        local budget = 0
+        local time = 0
+        local gate
+        local frame = 1 / math.clamp(hz or 60, 1, 240)
+        local function state(on)
+            active = on
+            gate(on)
+        end
+        gate = Motion.loop(scope, root, function(dt)
+            elapsed += dt
+            budget += dt * Motion.tempo
+            if budget < frame then return end
+            budget %= frame
+            local seconds = elapsed
+            elapsed = 0
+            time += seconds
+            if step(time, seconds) then state(false) end
+        end, false)
+        scope:Connect(Motion.Changed, function()
+            if Motion.reduced and rest then rest() end
+        end)
+        local function replay()
+            if scope.dead then return end
+            time = 0
+            elapsed = 0
+            budget = 0
+            if Motion.reduced then
+                if rest then rest() end
+            else
+                step(0, 0)
+            end
+            state(true)
+        end
+        return replay, state, function()
+            return active
+        end
+    end
+    local px = UI.px
+    function Effects.burst(parent, scope, point, variant, color)
+        if Motion.reduced then return end
+        local m = scope:Give(Maid.new(), "burst")
+        local a = UI.new(m)
+        local host = m:Give(a.box(parent, nil, nil, px(1, 1), point))
+        host.ZIndex = 10
+        local pieces = {}
+        local ring = variant == "Ring" or variant == "Ripple"
+        local total = if ring then 1 elseif variant == "Crosshair" then 4 else 16
+        for i = 1, total do
+            local dot = a.box(host, color or "White", 999, px(4, 4))
+            dot.AnchorPoint = UI.center
+            local angle = (i - 1) * math.pi * 2 / total
+            local stroke
+            if ring and variant == "Ring" then
+                dot.BackgroundTransparency = 1
+                stroke = a.stroke(dot, color or "White", 2)
+            end
+            local distance = if variant == "Particles" then 22 + ((17 * i) % 43) else 39
+            local length = if variant == "Crosshair" then 10 elseif variant == "Burst" then 7 else 4
+            if not ring then dot.Rotation = math.deg(angle) end
+            pieces[i] = function(p)
+                local progress = Effects.ripple(p)
+                if ring then
+                    local size = 6 + progress * (if variant == "Ripple" then 152 else 62)
+                    dot.Size = px(size, size)
+                    if stroke then
+                        stroke.Transparency = p
+                    else
+                        dot.BackgroundTransparency = 0.63 + 0.37 * p
+                    end
+                else
+                    local radius = if variant == "Crosshair" then 35 - 26 * progress else 6 + distance * progress
+                    dot.Position = px(
+                        math.cos(angle) * radius,
+                        math.sin(angle) * radius + (if variant == "Particles" then 25 * p * p else 0)
+                    )
+                    dot.Size = px(length * (1 - p * 0.55), if variant == "Particles" then 4 else 2)
+                    dot.BackgroundTransparency = p * p
+                end
+            end
+        end
+        local play = Effects.track(m, parent, function(t)
+            local p = math.min(1, t / 0.65)
+            for _, draw in pieces do
+                draw(p)
+            end
+            return p >= 1
+        end, function()
+            host.Visible = false
+        end)
+        play()
+    end
+    -- Attach effects to a single GUI node. Use an inner visual on a layout-managed row.
+    function Effects.attach(node, kind, options)
+        local opts = options or {}
+        local m = Maid.new()
+        local u = UI.new(m, opts)
+        local layer = m:Give(u.box(node, nil, nil))
+        layer.Name = kind
+        layer.ZIndex = math.max(node.ZIndex, 2)
+        layer.ClipsDescendants = true
+        local corner = node:FindFirstChildOfClass("UICorner")
+        if corner then corner:Clone().Parent = layer end
+        local function pulse(x, y)
+            local slot = m:Give(Maid.new(), "pulse")
+            local effect = UI.new(slot, opts)
+            local r = slot:Give(
+                effect.box(layer, opts.Color or "Primary", "Pill", UDim2.fromOffset(1, 1), UDim2.fromScale(x, y))
+            )
+            r.AnchorPoint = UI.center
+            local radius = math.sqrt(node.AbsoluteSize.X ^ 2 + node.AbsoluteSize.Y ^ 2) * 2 / UI.scale(node)
+            local start = Effects.track(slot, r, function(t)
+                local p = math.min(1, t / (opts.Duration or 0.55))
+                local d = 1 + radius * Effects.ripple(p)
+                r.Size = UDim2.fromOffset(d, d)
+                r.BackgroundTransparency = 1 - (1 - p) * (opts.Opacity or 0.24)
+                return p == 1
+            end, function()
+                r.BackgroundTransparency = 1
+            end)
+            start()
+        end
+        local function hover(fn)
+            m:Connect(node.MouseEnter, function()
+                if Input.MouseEnabled and Input:GetLastInputType() ~= Enum.UserInputType.Touch then fn(true) end
+            end)
+            m:Connect(node.MouseLeave, function()
+                fn(false)
+            end)
+            m:Connect(node.SelectionGained, function()
+                fn(true)
+            end)
+            m:Connect(node.SelectionLost, function()
+                fn(false)
+            end)
+            m:Connect(node.InputBegan, function(i)
+                if i.UserInputType == Enum.UserInputType.Touch then fn(true) end
+            end)
+            m:Connect(node.InputEnded, function(i)
+                if i.UserInputType == Enum.UserInputType.Touch then fn(false) end
+            end)
+        end
+        if kind == "Liquid" then
+            local fill = u.box(layer, opts.Fill or "White", 999, UDim2.fromScale(1.7, 2.1))
+            fill.AnchorPoint = Vector2.new(0.5, 0)
+            fill.BackgroundTransparency = 1 - (opts.Opacity or 0.24)
+            local move = Motion.value(m, 0, "entrance", function(x)
+                fill.Position = UDim2.fromScale(0.5, 1.05 - x * 1.35)
+            end)
+            move(0, true)
+            hover(function(v)
+                move(if v then 1 else 0)
+            end)
+        elseif kind == "Flip" then
+            local face = opts.Label or node:FindFirstChildWhichIsA("TextLabel", true)
+            if face then
+                local old = face.Text
+                local turn = Motion.value(m, 0, "slide", function(x)
+                    local a = math.clamp(x, 0, 1)
+                    face.Text = if a > 0.5 then opts.Back or "Back" else old
+                    face.TextTransparency = 1 - math.abs(a * 2 - 1)
+                    face.Rotation = math.sin(a * math.pi * 2) * 4
+                    face.Position = UDim2.fromOffset(0, math.round((if a > 0.5 then 1 - a else -a) * 18))
+                end)
+                hover(function(value)
+                    turn(if value then 1 else 0)
+                end)
+            end
+        elseif kind == "Particles" or kind == "Click" then
+            m:Connect(node.Activated, function(i)
+                local p = UDim2.fromScale(0.5, 0.5)
+                if i and kind == "Click" then
+                    local delta = (Vector2.new(i.Position.X, i.Position.Y) - node.AbsolutePosition)
+                        / node.AbsoluteSize
+                    p = UDim2.fromScale(math.clamp(delta.X, 0, 1), math.clamp(delta.Y, 0, 1))
+                end
+                Effects.burst(
+                    node,
+                    m,
+                    p,
+                    opts.Variant or (if kind == "Click" then "Ring" else "Particles"),
+                    opts.Color
+                )
+            end)
+        elseif kind == "Ripple" then
+            m:Connect(node.InputBegan, function(i)
+                if Motion.reduced then return end
+                if
+                    i.UserInputType == Enum.UserInputType.MouseButton1
+                    or i.UserInputType == Enum.UserInputType.Touch
+                then
+                    local s = node.AbsoluteSize
+                    local a = node.AbsolutePosition
+                    pulse(
+                        math.clamp((i.Position.X - a.X) / math.max(s.X, 1), 0, 1),
+                        math.clamp((i.Position.Y - a.Y) / math.max(s.Y, 1), 0, 1)
+                    )
+                elseif i.KeyCode == Enum.KeyCode.Return or i.KeyCode == Enum.KeyCode.ButtonA then
+                    pulse(0.5, 0.5)
+                end
+            end)
+        elseif kind == "Shine" then
+            u.bind(layer, "BackgroundColor3", opts.Color or "White")
+            layer.BackgroundTransparency = 0
+            local gradient = UI.create("UIGradient", layer, {
+                Rotation = 22,
+                Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(0.36, 1),
+                    NumberSequenceKeypoint.new(0.5, 1 - (opts.Opacity or 0.24)),
+                    NumberSequenceKeypoint.new(0.64, 1),
+                    NumberSequenceKeypoint.new(1, 1),
+                }),
+            })
+            local shine = Effects.track(m, layer, function(t)
+                local x = math.min(1, t / (opts.Duration or 0.7))
+                gradient.Offset = Vector2.new(2 * x - 1, 0)
+                return x == 1
+            end, function()
+                gradient.Offset = Vector2.new(1, 0)
+            end)
+            shine()
+            m:Connect(node.MouseEnter, function()
+                if Input.MouseEnabled and Input:GetLastInputType() ~= Enum.UserInputType.Touch then shine() end
+            end)
+            m:Connect(node.SelectionGained, shine)
+        elseif kind == "Magnetic" or kind == "Tilt" then
+            local initial = node.Position
+            local rotation = node.Rotation
+            local x, y = 0, 0
+            local function paint()
+                if kind == "Tilt" then
+                    node.Rotation = rotation + x
+                else
+                    node.Position = initial + UDim2.fromOffset(x, y)
+                end
+            end
+            local tx = Motion.value(m, 0, "highlight", function(v)
+                x = v
+                paint()
+            end)
+            local ty = Motion.value(m, 0, "highlight", function(v)
+                y = v
+                paint()
+            end)
+            local function reset()
+                tx(0)
+                ty(0)
+            end
+            m:Connect(node.MouseMoved, function(mx, my)
+                if
+                    Motion.reduced
+                    or not Input.MouseEnabled
+                    or Input:GetLastInputType() == Enum.UserInputType.Touch
+                then
+                    return
+                end
+                local d = opts.Distance or 6
+                tx(
+                    math.clamp((mx - node.AbsolutePosition.X) / math.max(node.AbsoluteSize.X, 1) - 0.5, -0.5, 0.5)
+                        * 2
+                        * d
+                )
+                if kind == "Magnetic" then
+                    ty(
+                        math.clamp(
+                            (my - node.AbsolutePosition.Y) / math.max(node.AbsoluteSize.Y, 1) - 0.5,
+                            -0.5,
+                            0.5
+                        )
+                            * 2
+                            * d
+                    )
+                end
+            end)
+            m:Connect(Motion.Changed, reset)
+            m:Connect(node.MouseLeave, reset)
+            m:Give(function()
+                node.Position = initial
+                node.Rotation = rotation
+            end)
+        else
+            m:Destroy()
+            error("Unknown effect " .. tostring(kind), 2)
+        end
+        m:Connect(node.Destroying, function()
+            m:Destroy()
+        end)
+        return m
+    end
+    return Effects
+end
+modules["Core.Eyedropper"] = function()
+    --!optimize 2
+    local Input = game:GetService("UserInputService")
+    local Capture = game:GetService("CaptureService")
+    local Assets = game:GetService("AssetService")
+    local UI = getModule("Core.UI")
+    local Maid = getModule("Core.Maid")
+    local px, d = UI.px, UI.d
+    local active = nil
+    local Picker = {}
+    function Picker.sample(image, x, y)
+        local size = image.Size
+        local ix = math.clamp(math.floor(x * size.X), 0, size.X - 1)
+        local iy = math.clamp(math.floor(y * size.Y), 0, size.Y - 1)
+        local bytes = image:ReadPixelsBuffer(Vector2.new(ix, iy), Vector2.one)
+        return Color3.fromRGB(buffer.readu8(bytes, 0), buffer.readu8(bytes, 1), buffer.readu8(bytes, 2)), ix, iy
+    end
+    -- Explicit user action only. Keep the image on this device and dispose of the
+    -- transient texture when a pixel is picked, the user cancels or the window closes.
+    function Picker.start(owner, anchor, source, accept, fail)
+        if active then active:Destroy() end
+        local screen = anchor:FindFirstAncestorWhichIsA("ScreenGui")
+        if not screen or not screen.Parent then return end
+        local scope = owner:Give(Maid.new(), "picker")
+        active = scope
+        local overlay = Instance.new("ScreenGui")
+        overlay.Name = "PixelSampler"
+        overlay.ScreenInsets = Enum.ScreenInsets.None
+        overlay.DisplayOrder = screen.DisplayOrder + 50
+        overlay.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        overlay.ResetOnSpawn = false
+        overlay.Parent = screen.Parent
+        local enabled = screen.Enabled
+        screen.Enabled = false
+        scope:Give(function()
+            if active == scope then active = nil end
+            overlay:Destroy()
+            if screen.Parent then screen.Enabled = enabled end
+        end)
+        local function stop(reason)
+            if scope.dead then return end
+            scope:Destroy()
+            if reason and fail then fail(reason) end
+        end
+        scope:Connect(Input.InputBegan, function(i)
+            if i.KeyCode == Enum.KeyCode.Escape or i.UserInputType == Enum.UserInputType.MouseButton2 then
+                stop()
+            end
+        end)
+        local function display(img)
+            local a = UI.new(scope)
+            local picture = a.box(overlay, "Black", nil, nil, nil, "ImageButton")
+            picture.AutoButtonColor = false
+            local texture = Content.fromObject(img)
+            picture.ImageContent = texture
+            picture.ResampleMode = Enum.ResamplerMode.Pixelated
+            local lens = a.box(overlay, "Surface", 15, px(157, 187))
+            lens.ZIndex = 4
+            local mag = a.box(lens, "Card", 9, px(143, 143), px(7, 7), "ImageLabel")
+            mag.ImageContent = texture
+            mag.ResampleMode = Enum.ResamplerMode.Pixelated
+            local span = math.min(13, img.Size.X, img.Size.Y)
+            mag.ImageRectSize = Vector2.one * span
+            local size = 143 / span
+            local center = a.box(mag, nil, nil, px(size, size))
+            a.stroke(center, "White", 2).Transparency = 0
+            local inner = a.box(center, nil, nil, d(1, -2, 1, -2), px(1, 1))
+            a.stroke(inner, "Black", 1).Transparency = 0
+            local chip = a.box(lens, "White", 5, px(20, 20), px(12, 158))
+            local label = a.text(lens, "", px(114, 24), px(41, 156), "Text", 16, true)
+            local function read(x: number, y: number)
+                local w, h = picture.AbsoluteSize.X, picture.AbsoluteSize.Y
+                local color, ix, iy = Picker.sample(img, x / math.max(w, 1), y / math.max(h, 1))
+                local half = math.floor(span / 2)
+                local sx, sy =
+                    math.clamp(ix - half, 0, img.Size.X - span), math.clamp(iy - half, 0, img.Size.Y - span)
+                mag.ImageRectOffset = Vector2.new(sx, sy)
+                center.Position = px((ix - sx) * size, (iy - sy) * size)
+                lens.Position = px(
+                    math.clamp(if x + 196 > w then x - 179 else x + 22, 0, math.max(w - 157, 0)),
+                    math.clamp(y - 99, 0, math.max(h - 187, 0))
+                )
+                chip.BackgroundColor3 = color
+                label.Text = "#" .. color:ToHex():upper()
+                return color
+            end
+            scope:Connect(Input.InputChanged, function(i)
+                if i.UserInputType == Enum.UserInputType.MouseMovement then
+                    local point = Input:GetMouseLocation()
+                    read(point.X, point.Y)
+                elseif i.UserInputType == Enum.UserInputType.Touch then
+                    read(i.Position.X, i.Position.Y)
+                end
+            end)
+            scope:Connect(picture.Activated, function(i)
+                if scope.dead then return end
+                local p = if i and i.UserInputType == Enum.UserInputType.Touch
+                    then i.Position
+                    else Input:GetMouseLocation()
+                local value = read(p.X, p.Y)
+                stop()
+                accept(value)
+            end)
+            local cancel = a.button(
+                overlay,
+                "Cancel   Esc",
+                "High",
+                "Text",
+                14,
+                px(125, 36),
+                d(0.5, -62, 1, -52),
+                function()
+                    stop()
+                end
+            )
+            cancel.ZIndex = 5
+            local point = Input:GetMouseLocation()
+            read(point.X, point.Y)
+        end
+        local function ready(id)
+            if scope.dead then return end
+            local ok, err = pcall(function()
+                local own = type(id) == "string" or typeof(id) == "Content"
+                local img = if own
+                    then Assets:CreateEditableImageAsync(
+                        if typeof(id) == "Content" then id else Content.fromUri(id)
+                    )
+                    else id
+                assert(img and img:IsA("EditableImage"), "Editable images unavailable")
+                if own then scope:Give(img) end
+                if scope.dead then return end
+                scope:Remove("timeout")
+                display(img)
+            end)
+            if not ok then stop(tostring(err)) end
+        end
+        scope:Give(
+            task.delay(8, function()
+                stop("Capture timed out")
+            end),
+            "timeout"
+        )
+        if source then
+            ready(source)
+        else
+            scope:Give(task.defer(function()
+                game:GetService("RunService").Heartbeat:Wait()
+                if scope.dead then return end
+                local ok, why = pcall(function()
+                    Capture:CaptureScreenshot(ready)
+                end)
+                if not ok then stop(tostring(why)) end
+            end))
+        end
+        return scope
+    end
+    return Picker
+end
+modules["Core.Holidays"] = function()
+    --!optimize 2
+    local UI = getModule("Core.UI")
+    local Motion = getModule("Core.Motion")
+    local Maid = getModule("Core.Maid")
+    local Theme = getModule("Core.ThemeRegistry")
+    local Holidays = {}
+    local dim, px, hex = UI.d, UI.px, Color3.fromHex
+
+    Holidays.names = table.freeze({
+        "NewYear",
+        "Valentine",
+        "StPatrick",
+        "Easter",
+        "EarthDay",
+        "SummerSolstice",
+        "Halloween",
+        "Christmas",
+    })
+
+    -- Primary, selected surface, secondary ornament, rail tint.
+    local palettes = {
+        NewYear = { "AADFFD", "284963", "FFE2A2", "192128" },
+        Valentine = { "FFB1CB", "673449", "F08B95", "271C20" },
+        StPatrick = { "8FE4B0", "224E37", "F3CF80", "19241E" },
+        Easter = { "E3BFFF", "563B6B", "9FE7CD", "231D26" },
+        EarthDay = { "8DDDD0", "244D52", "BBDC7D", "172524" },
+        SummerSolstice = { "FFD784", "614522", "FCA680", "27221A" },
+        Halloween = { "FFB477", "653716", "BA9BE9", "211C26" },
+        Christmas = { "8CDEBF", "274D41", "F2908C", "192421" },
+    }
+    for name, palette in palettes do
+        Theme.register(name, {
+            Primary = hex(palette[1]),
+            Tonal = hex(palette[2]),
+            Ink = hex("191919"),
+            Rail = hex(palette[4]),
+            Line = hex(palette[2]):Lerp(hex(palette[1]), 0.17),
+        })
+    end
+
+    local calendar = {
+        ["12-31"] = "NewYear",
+        ["01-01"] = "NewYear",
+        ["02-14"] = "Valentine",
+        ["03-17"] = "StPatrick",
+        ["04-22"] = "EarthDay",
+        ["06-21"] = "SummerSolstice",
+        ["10-31"] = "Halloween",
+        ["12-24"] = "Christmas",
+        ["12-25"] = "Christmas",
+    }
+
+    -- Gregorian Easter, Meeus/Jones/Butcher computus.
+    local function easter(year)
+        local a, b, c = year % 19, year // 100, year % 100
+        local f = (b + 8) // 25
+        local h = (19 * a + b - b // 4 - (b - f + 1) // 3 + 15) % 30
+        local l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+        local n = h + l - 7 * ((a + 11 * h + 22 * l) // 451) + 114
+        return n // 31, n % 31 + 1
+    end
+
+    function Holidays.resolve(date, overrides)
+        date = date or os.date("*t")
+        local key = string.format("%02d-%02d", date.month, date.day)
+        if overrides and overrides[key] ~= nil then return overrides[key] or nil end
+        if date.year and (date.month == 3 or date.month == 4) then
+            local month, day = easter(date.year)
+            if date.month == month and date.day == day then return "Easter" end
+        end
+        return calendar[key]
+    end
+
+    -- Keep all ornament geometry on the inner rim, away from text and input targets.
+    local function part(parent, color, x, y, width, height, angle, round)
+        local p = UI.create("Frame", parent, {
+            AnchorPoint = UI.center,
+            Size = px(width, height),
+            Position = px(x, y),
+            Rotation = angle or 0,
+            BorderSizePixel = 0,
+            BackgroundColor3 = color,
+            BackgroundTransparency = 0.17,
+            Active = false,
+            Interactable = false,
+        })
+        if round then UI.create("UICorner", p, { CornerRadius = UDim.new(0.5, 0) }) end
+        return p
+    end
+    local function decorate(w, name)
+        w.m:Remove("holiday")
+        local palette = palettes[name]
+        if not palette or w.options.HolidayDecorations == false then return end
+        local scope = w.m:Give(Maid.new(), "holiday")
+        local layer = scope:Give(UI.create("Frame", w.Root, {
+            Name = "SeasonalTrim",
+            Size = UI.full,
+            BackgroundTransparency = 1,
+            ZIndex = 6,
+            Active = false,
+            Interactable = false,
+        }))
+        local first, second = hex(palette[1]), hex(palette[3])
+        local particles = {}
+        local count = if name == "Christmas" then 17 elseif name == "SummerSolstice" then 5 else 10
+        for i = 1, count do
+            local color = if i % 3 == 0 then second else first
+            local p = UI.create("Frame", layer, {
+                Size = px(0, 0),
+                BackgroundTransparency = 1,
+                Active = false,
+                Interactable = false,
+            })
+            local phase = i * 2.39996
+            local home = 0.06 + 0.88 * (i - 0.5) / count
+            local side = i % 2
+            local sign = if side == 1 then -1 else 1
+            local function drift(t, speed)
+                local y = (i * 0.382 + t * speed) % 1
+                if speed < 0 then y = 1 - (1 - y) ^ 1.2 end
+                p.Position = dim(side, sign * (6 + 1.5 * math.sin(phase + t)), 0.08 + 0.84 * y, 0)
+            end
+            local function crown(x, y)
+                p.Position = dim(x, 0, 0, y)
+            end
+            if name == "NewYear" then
+                if i % 3 == 0 then
+                    part(p, color, 0, 0, 3, 3, 0, true)
+                else
+                    for a = 0, 120, 60 do
+                        part(p, color, 0, 0, 8, 1, a)
+                    end
+                end
+                particles[i] = function(t)
+                    drift(t, 0.047 + 0.009 * (i % 4))
+                    p.Rotation = (phase * 35 + t * 23) % 360
+                end
+            elseif name == "Valentine" then
+                part(p, color, 0, 0.7, 5, 5, 45)
+                for x = -1, 1, 2 do
+                    part(p, color, x * 1.8, -1, 5, 5, 0, true)
+                end
+                particles[i] = function(t)
+                    drift(t, -0.045)
+                    p.Rotation = 14 * math.sin(t * 1.7 + phase)
+                end
+            elseif name == "StPatrick" then
+                part(p, second, 1, 3, 1, 5, -25)
+                for k = 0, 2 do
+                    local a = k * math.pi * 2 / 3
+                    part(p, color, math.sin(a) * 2.5, -math.cos(a) * 2.5, 5, 5, 0, true)
+                end
+                particles[i] = function(t)
+                    crown(home, 7)
+                    p.Rotation = 20 * math.sin(t * 1.9 + phase)
+                end
+            elseif name == "Easter" then
+                part(p, color, 0, 0, 7, 9, 0, true)
+                part(p, if i % 3 == 0 then first else second, 0, 0, 7, 2)
+                particles[i] = function(t)
+                    local hop = math.max(0, math.sin(t * 2.4 - i * 0.64))
+                    p.Position = dim(home, 0, 1, -6 - 4 * hop)
+                    p.Rotation = 12 * math.sin(i + t * 2.4)
+                end
+            elseif name == "EarthDay" then
+                part(p, color, 0, 0, 9, 5, 0, true)
+                part(p, hex(palette[2]), -1, 0, 6, 1)
+                particles[i] = function(t)
+                    drift(t, 0.032)
+                    p.Rotation = sign * (40 + 46 * math.sin(t * 1.5 + phase))
+                end
+            elseif name == "SummerSolstice" then
+                part(p, color, 0, 0, 6, 6, 0, true)
+                for k = 0, 7 do
+                    local a = k * math.pi / 4
+                    part(p, color, math.cos(a) * 5, math.sin(a) * 5, 2, 1, k * 45)
+                end
+                particles[i] = function(t)
+                    crown(home + 0.035 * math.sin(t * 0.6 + i), 7 + 0.9 * math.sin(t + phase))
+                    p.Rotation = (phase * 40 + t * 14) % 360
+                end
+            elseif name == "Halloween" then
+                part(p, color, 0, 0, 4, 6, 0, true)
+                local left = part(p, color, -4, -1, 6, 3, -15)
+                local right = part(p, color, 4, -1, 6, 3, 15)
+                particles[i] = function(t)
+                    local flap = math.sin(t * 7 + phase)
+                    crown(home + 0.025 * math.sin(t * 0.72 + phase), 7 + 2 * math.cos(t * 2 + phase))
+                    left.Rotation = 27 * flap
+                    right.Rotation = -27 * flap
+                end
+            else
+                local drop = 2 + 2 * (i % 3)
+                part(p, hex("898477"), 0, drop * 0.5, 1, drop)
+                local light = part(p, if i % 2 == 0 then second else first, 0, drop + 3, 5, 6, 0, true)
+                crown(home, 0)
+                particles[i] = function(t)
+                    light.BackgroundTransparency = 0.24 + 0.2 * math.sin(t * 2 - i * 0.6)
+                    p.Rotation = 8 * math.sin(t * 0.85 + phase)
+                end
+            end
+        end
+        local elapsed, budget = 0, 0
+        local function draw()
+            for _, step in particles do
+                step(elapsed)
+            end
+        end
+        draw()
+        Motion.loop(scope, layer, function(dt)
+            elapsed += dt
+            budget += dt * Motion.tempo
+            if budget >= 1 / 30 then
+                budget %= 1 / 30
+                draw()
+            end
+        end)
+    end
+
+    function Holidays.install(w)
+        local options = w.options
+        w.ThemeName = if type(options.Theme) == "string" then options.Theme else "Default"
+        w.AutoHolidays = options.AutoHolidays ~= false
+        local function sync(theme)
+            if w.EffectiveTheme == theme.Name then return end
+            w.EffectiveTheme = theme.Name
+            decorate(w, theme.Name)
+        end
+        w.m:Connect(Theme.Changed, sync)
+        function w:RefreshHoliday(date)
+            local name = self.ThemeName
+            if name == "Default" then
+                name = if self.AutoHolidays
+                    then Holidays.resolve(date, options.HolidayDates) or "MD3Dark"
+                    else "MD3Dark"
+            end
+            if name ~= Theme.current.Name then
+                Theme.set(name)
+            else
+                sync(Theme.current)
+            end
+            return name
+        end
+        function w:SetTheme(name)
+            local previous = self.ThemeName
+            self.ThemeName = name or "Default"
+            local ok, result = pcall(self.RefreshHoliday, self)
+            if not ok then
+                self.ThemeName = previous
+                error(result, 2)
+            end
+            return result
+        end
+        function w:SetAutoHolidays(on)
+            self.AutoHolidays = on == true
+            return self:RefreshHoliday()
+        end
+        local last = os.date("%Y-%m-%d")
+        local function tickDay()
+            if w.m.dead then return end
+            local date = os.date("*t")
+            local key = string.format("%04d-%02d-%02d", date.year, date.month, date.day)
+            -- Recheck hourly for clock changes and daylight savings. No frame polling.
+            local seconds = 86401 - date.hour * 3600 - date.min * 60 - date.sec
+            w.m:Give(task.delay(math.clamp(seconds, 1, 3600), tickDay), "holidayClock")
+            if key ~= last then
+                last = key
+                if w.AutoHolidays and w.ThemeName == "Default" then w:RefreshHoliday(date) end
+            end
+        end
+        w:RefreshHoliday()
+        tickDay()
+    end
+
+    return Holidays
+end
+modules["Core.Host"] = function()
+    --!optimize 2
+    local Host = {}
+    local copy = if type(setclipboard) == "function"
+        then setclipboard
+        elseif type(toclipboard) == "function" then toclipboard
+        elseif type(clipboard) == "table" then clipboard.set
+        else nil
+    Host.clipboard = type(copy) == "function"
+    function Host.copy(text, handler)
+        local f = handler or copy
+        if type(f) ~= "function" then return false, "No clipboard provider" end
+        local ok, result = pcall(f, tostring(text))
+        if not ok or result == false then return false, tostring(result) end
+        return true
+    end
+    function Host.capabilities()
+        return {
+            Clipboard = Host.clipboard,
+            ClipboardAPI = if not Host.clipboard
+                then nil
+                elseif copy == setclipboard then "setclipboard"
+                elseif copy == toclipboard then "toclipboard"
+                else "clipboard.set",
+            FileRead = type(readfile) == "function",
+            FileWrite = type(writefile) == "function",
+            Folders = type(makefolder) == "function"
+                and type(isfolder) == "function"
+                and type(isfile) == "function",
+            Fonts = #Enum.Font:GetEnumItems() - 1,
+            Http = type(request) == "function",
+        }
+    end
+    return Host
 end
 modules["Core.IconRegistry"] = function()
     --!optimize 2
@@ -4240,6 +9621,34 @@ modules["Core.Icons"] = function()
     --!strict
     -- Original 24-unit paths. Coordinates are normalized once per mount.
     local shapes: { [string]: { { number } } } = {
+        heart = { { 12, 21, 4, 13, 2, 9, 3, 6, 6, 4, 9, 4, 12, 7, 15, 4, 18, 4, 21, 6, 22, 9, 20, 13, 12, 21 } },
+        moon = { { 11, 3, 7, 5, 4, 9, 4, 14, 7, 18, 12, 20, 17, 19, 21, 15, 17, 15, 13, 13, 11, 10, 10, 6, 11, 3 } },
+        sun = {
+            { 17, 12, 16, 15, 12, 17, 8, 15, 7, 12, 8, 9, 12, 7, 16, 9, 17, 12 },
+            { 12, 1, 12, 4 },
+            { 12, 20, 12, 23 },
+            { 1, 12, 4, 12 },
+            { 20, 12, 23, 12 },
+            { 4, 4, 6, 6 },
+            { 18, 18, 20, 20 },
+            { 4, 20, 6, 18 },
+            { 18, 6, 20, 4 },
+        },
+        pin = { { 6, 6, 12, 2, 20, 10, 16, 16, 12, 14, 10, 16, 8, 14, 10, 12, 6, 6 }, { 10, 14, 3, 21 } },
+        external = { { 5, 19, 19, 5 }, { 8, 5, 19, 5, 19, 16 } },
+        replay = { { 4, 10, 5, 7, 9, 4, 14, 4, 18, 6, 20, 10, 20, 14, 17, 18, 13, 20, 9, 20, 5, 17 }, {
+            4,
+            4,
+            4,
+            10,
+            10,
+            10,
+        } },
+        music = {
+            { 9, 18, 9, 6, 20, 3, 20, 15, 18, 17, 15, 17, 14, 15, 15, 13, 18, 13, 20, 15 },
+            { 9, 18, 7, 21, 4, 21, 3, 19, 4, 17, 7, 16, 9, 18 },
+            { 9, 10, 20, 7 },
+        },
         split = { { 2, 4, 22, 4, 22, 20, 2, 20, 2, 4 }, { 12, 4, 12, 20 } },
         check = { { 4, 12, 10, 18, 21, 6 } },
         close = { { 6, 6, 18, 18 }, { 6, 18, 18, 6 } },
@@ -4321,6 +9730,157 @@ modules["Core.Icons"] = function()
         end
         return paths
     end
+end
+modules["Core.Languages"] = function()
+    --!optimize 2
+    local Http = game:GetService("HttpService")
+    local Theme = getModule("Core.ThemeRegistry")
+    local Maid = getModule("Core.Maid")
+    local Languages = { fonts = {} }
+    local fonts = {}
+    for _, item in Enum.Font:GetEnumItems() do
+        if item.Name ~= "Unknown" then
+            table.insert(Languages.fonts, item.Name)
+            fonts[item.Name] = item
+        end
+    end
+    table.sort(Languages.fonts)
+    table.freeze(Languages.fonts)
+    local function translate(words, code, get)
+        local query = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&dt=t&tl="
+            .. Http:UrlEncode(code)
+            .. "&q="
+            .. Http:UrlEncode(table.concat(words, "\n"))
+        local body
+        if get then
+            body = get(query)
+        elseif type(request) == "function" then
+            local response = request({ Method = "GET", Url = query })
+            assert(response and (not response.StatusCode or response.StatusCode == 200), "Translation unavailable")
+            body = response.Body
+        else
+            body = (game :: any):HttpGet(query)
+        end
+        local chunks = Http:JSONDecode(body)[1]
+        local output = {}
+        for _, chunk in chunks do
+            if type(chunk[1]) == "string" then table.insert(output, chunk[1]) end
+        end
+        local lines = string.split((table.concat(output):gsub("\r", "")), "\n")
+        assert(#lines == #words and lines[1] ~= "", "Unexpected translation response")
+        return lines
+    end
+    function Languages.install(w)
+        local options = w.options
+        local words, cache = {}, {}
+        for _, v in options.TranslationKeys or {} do
+            if type(v) == "string" and #v > 0 and #v <= 200 and not v:find("%c") then words[v] = true end
+        end
+        local originals = setmetatable({}, { __mode = "k" })
+        local translations = {}
+        function w:SetFont(name)
+            local font = if typeof(name) == "EnumItem" then fonts[name.Name] else fonts[name]
+            if name and name ~= "Default" and not font then return false, "Unknown font" end
+            self.Font = if font then font.Name else "Default"
+            Theme.setFont(font)
+            return true
+        end
+        function w:SetLanguage(code, online)
+            if type(code) ~= "string" or not code:match("^[%a][%a][%w%-]*$") or #code > 24 then
+                return false, "Invalid language code"
+            end
+            self.m:Remove("translation")
+            self.Language = code
+            translations = table.clone((options.Translations or {})[code] or {})
+            local function update(n, key)
+                local now = n[key]
+                local old = originals[n]
+                local original = if old and old.shown == now then old.source else now
+                local replacement = translations[original] or original
+                if type(replacement) ~= "string" then return end
+                originals[n] = if replacement == original then nil else { source = original, shown = replacement }
+                if replacement ~= now then n[key] = replacement end
+            end
+            for n in originals do
+                if n.Parent then update(n, if n:IsA("TextBox") then "PlaceholderText" else "Text") end
+            end
+            if code == "en" then return true end
+            local scope = self.m:Give(Maid.new(), "translation")
+            local function bind(n)
+                if scope.dead or not n.Parent then return end
+                if not (n:IsA("TextLabel") or n:IsA("TextButton") or n:IsA("TextBox")) or n.RichText then
+                    return
+                end
+                local key = if n:IsA("TextBox") then "PlaceholderText" else "Text"
+                update(n, key)
+                scope:Connect(n:GetPropertyChangedSignal(key), function()
+                    update(n, key)
+                end, n)
+            end
+            scope:Connect(w.screen.DescendantAdded, bind)
+            scope:Connect(w.screen.DescendantRemoving, function(n)
+                scope:Remove(n)
+            end)
+            for _, n in w.screen:GetDescendants() do
+                bind(n)
+            end
+            if not online then return true end
+            -- Only caller-declared English literals go over the network. Never read a field, log or player name into this queue.
+            local known = cache[code] or {}
+            cache[code] = known
+            local todo = {}
+            for word in words do
+                if not translations[word] then
+                    if known[word] then
+                        translations[word] = known[word]
+                    else
+                        table.insert(todo, word)
+                    end
+                end
+            end
+            table.sort(todo)
+            local function apply()
+                for _, n in w.screen:GetDescendants() do
+                    if scope.tasks[n] then update(n, if n:IsA("TextBox") then "PlaceholderText" else "Text") end
+                end
+            end
+            apply()
+            if #todo == 0 then return true end
+            scope:Give(task.defer(function()
+                local at = 1
+                while at <= #todo and not scope.dead do
+                    local batch, bytes = {}, 0
+                    repeat
+                        local line = todo[at]
+                        table.insert(batch, line)
+                        bytes += #line + 1
+                        at += 1
+                    until not todo[at] or bytes + #todo[at] > 900 or #batch >= 40
+                    local ok, result = pcall(translate, batch, code, options.TranslationGet)
+                    if scope.dead then return end
+                    if not ok then
+                        w:Notify({ Title = "Translation unavailable. Original labels kept.", Snackbar = true })
+                        return
+                    end
+                    for i, word in batch do
+                        local text = result[i]:match("^%s*(.-)%s*$")
+                        if #text > 0 then
+                            known[word] = text
+                            translations[word] = text
+                        end
+                    end
+                    apply()
+                    if at <= #todo then task.wait(0.3) end
+                end
+            end))
+            return true
+        end
+        w.Language = "en"
+        w.Font = "Default"
+        if options.Font then w:SetFont(options.Font) end
+        if options.Language then w:SetLanguage(options.Language, options.GoogleTranslate == true) end
+    end
+    return Languages
 end
 modules["Core.Maid"] = function()
     --!strict
@@ -4566,6 +10126,91 @@ modules["Core.Motion"] = function()
     end
     return Motion
 end
+modules["Core.Navigation"] = function()
+    --!optimize 2
+    local UI = getModule("Core.UI")
+    local Motion = getModule("Core.Motion")
+    local d, px = UI.d, UI.px
+    local function mount(w)
+        local u, m = w.u, w.m
+        local band = u.box(w.main, "Rail", nil, d(1, 0, 0, 47), px(0, 61))
+        band.ZIndex = 4
+        local list = u.box(band, nil, nil, d(1, -90, 0, 42), px(41, 1), "ScrollingFrame")
+        list.ScrollingDirection = Enum.ScrollingDirection.X
+        list.ScrollBarThickness = 0
+        list.CanvasSize = px(0, 0)
+        local pill = u.box(list, "Tonal", "Pill", px(115, 32), px(0, 5))
+        local tabWidth = w.options.TabWidth or 134
+        pill.Size = px(tabWidth - 4, 32)
+        local move = Motion.value(m, 0, "selection", function(x)
+            pill.Position = px(math.round(x), 5)
+        end)
+        local function to(x)
+            list.CanvasPosition = Vector2.new(
+                math.clamp(x, 0, math.max(0, list.AbsoluteCanvasSize.X - list.AbsoluteWindowSize.X)),
+                0
+            )
+        end
+        u.iconButton(band, "back", px(7, 6), 30, function()
+            to(list.CanvasPosition.X - 3 * tabWidth * UI.scale(list))
+        end)
+        u.iconButton(band, "next", d(1, -39, 0, 6), 30, function()
+            to(list.CanvasPosition.X + 3 * tabWidth * UI.scale(list))
+        end)
+        function w:UpdateNavigation(snap)
+            local tab = self.selected
+            if not tab then return end
+            local x = (tab.index - 1) * tabWidth
+            move(x, snap)
+            if self.layout == "Top" then
+                local factor = UI.scale(list)
+                local target = x * factor
+                if target < list.CanvasPosition.X then
+                    to(target)
+                elseif target + tabWidth * factor > list.CanvasPosition.X + list.AbsoluteSize.X then
+                    to(target + tabWidth * factor - list.AbsoluteSize.X)
+                end
+            else
+                local pos = (tab.index - 1) * 32 * UI.scale(self.nav)
+                local y = self.nav.CanvasPosition.Y
+                if pos < y or pos + 32 > y + self.nav.AbsoluteSize.Y then
+                    self.nav.CanvasPosition = Vector2.new(0, math.max(0, pos - 40))
+                end
+            end
+        end
+        function w:SetLayout(layout)
+            assert(layout == "Side" or layout == "Top", "Layout must be Side or Top")
+            self.layout = layout
+            local top = layout == "Top"
+            band.Visible = top
+            local nav = if top then list else self.nav
+            for i, tab in self.tabs do
+                local button = tab.button
+                button.Parent = nav
+                button.Position = if top then px((i - 1) * tabWidth, 5) else px(0, (i - 1) * 32)
+                button.Size = if top then px(tabWidth - 4, 32) else d(1, -5, 0, 30)
+            end
+            list.CanvasSize = px(#self.tabs * tabWidth, 0)
+            self:Collapse(if top then true else self.mobile or self.options.SidebarCollapsed == true)
+            self:UpdatePanels()
+            self:UpdateNavigation(true)
+        end
+        function w:RegisterNavigation(tab)
+            if self.layout == "Top" then
+                tab.button.Parent = list
+                tab.button.Position = px((tab.index - 1) * tabWidth, 5)
+                tab.button.Size = px(tabWidth - 4, 32)
+            end
+            list.CanvasSize = px(#w.tabs * tabWidth, 0)
+        end
+        w:SetLayout(
+            w.options.Layout
+                or w.options.TabPosition
+                or (if w.options.sidebarLayout == false then "Top" else "Side")
+        )
+    end
+    return mount
+end
 modules["Core.ObjectPool"] = function()
     --!strict
     -- Each checkout owns the entire subtree. Release handlers run before the root is reused.
@@ -4680,8 +10325,13 @@ modules["Core.OverlayPortal"] = function()
             local k = if Motion.reduced then 1 else progress
             zoom.Scale = fit * (if drawer then 1 else 0.94 + 0.06 * k)
             if drawer then
-                holder.AnchorPoint = Vector2.new(1, 0.5)
-                holder.Position = d(1, -12 + (1 - k) * (w + 18), 0.5, 0)
+                if opt.Edge == "Bottom" then
+                    holder.AnchorPoint = Vector2.new(0.5, 1)
+                    holder.Position = d(0.5, 0, 1, -12 + (1 - k) * (h + 18))
+                else
+                    holder.AnchorPoint = Vector2.new(1, 0.5)
+                    holder.Position = d(1, -12 + (1 - k) * (w + 18), 0.5, 0)
+                end
             elseif toast then
                 holder.AnchorPoint = Vector2.one
                 holder.Position = d(1, -18, 1, -bottom + (1 - k) * 14)
@@ -4901,8 +10551,9 @@ modules["Core.Panels"] = function()
         w.ratio = 0.5
         local function applyPane(tab, start, width)
             if not tab then return end
-            tab.pane.Position = d(start, if start == 0 then 14 else 10, 0, 74)
-            tab.pane.Size = d(width, if width == 1 then -26 else -23, 1, -86)
+            local top = if w.layout == "Top" then 119 else 74
+            tab.pane.Position = d(start, if start == 0 then 14 else 10, 0, top)
+            tab.pane.Size = d(width, if width == 1 then -26 else -23, 1, -top - 12)
             local stack = width * w.main.AbsoluteSize.X / UI.scale(w.main) < 625
             if tab.stacked == stack then return end
             tab.stacked = stack
@@ -4979,7 +10630,7 @@ modules["Core.Panels"] = function()
         local m = tab.window.m
         local fade = Panels.transition(m, tab.view, "PageFade", 0)
         local slide = Motion.value(m, 0, "slide", function(x)
-            tab.view.Position = px(x, 0)
+            tab.view.Position = px(math.round(x), 0)
         end)
         function tab:Show(dir)
             self.pane.ZIndex = 2
@@ -5138,6 +10789,1191 @@ modules["Core.Persistence"] = function()
     end
     return Persistence
 end
+modules["Core.PrimitiveActions"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI, Motion = C.UI, C.Motion
+    local E = getModule("Core.Effects")
+    local Fx = getModule("Core.PrimitiveEffects")
+    local Theme = getModule("Core.ThemeRegistry")
+    local px, d = UI.px, UI.d
+    local light = Color3.fromRGB(250, 250, 250)
+    local dark = Color3.fromRGB(30, 30, 30)
+    local cache = {}
+    local function github(ctx)
+        local o, m, u = ctx.options, ctx.m, ctx.u
+        local repo = o.Repository or "JustASocial/Polymorph-UI"
+        assert(repo:match("^[%w%.%-%_]+/[%w%.%-%_]+$"), "Invalid GitHub repository")
+        local raised = ctx.name == "GitHub Stars Button"
+        local b, t = ctx.button("Load stars", 139, 40, 0, 0, function()
+            ctx.control:Replay()
+        end, raised)
+        local icon = u.icon(b, "star", d(1, -29, 0.5, -9), 18, "Amber")
+        t.Size = d(1, -25, 1, 0)
+        local push = Motion.value(m, 1, "checkPop", function(x)
+            icon.Rotation = (1 - x) * -65
+        end)
+        local number
+        local function draw(count)
+            t.Text = ""
+            if not number then
+                number = ctx.mount(
+                    "AnimatedText",
+                    { Value = count, Effect = "SlidingNumber", TextSize = 21, Color = if raised
+                        then dark
+                        else light },
+                    94,
+                    35,
+                    -11,
+                    0
+                )
+                number.Root.ZIndex = 4
+            else
+                number:Set(count)
+                number:Replay()
+            end
+            push(0.25, true)
+            push(1)
+        end
+        if cache[repo] then draw(cache[repo]) end
+        local busy = false
+        ctx.control.play = function()
+            if busy then return end
+            if cache[repo] then
+                draw(cache[repo])
+                ctx.emit(cache[repo])
+                return
+            end
+            busy = true
+            t.Text = "Loading..."
+            local ok, result = pcall(function()
+                local url = "https://api.github.com/repos/" .. repo
+                local raw = if o.Get
+                    then o.Get(url)
+                    elseif type(request) == "function" then request({ Url = url, Method = "GET" }).Body
+                    else (game :: any):HttpGet(url)
+                return game:GetService("HttpService"):JSONDecode(raw).stargazers_count
+            end)
+            busy = false
+            if m.dead then return end
+            if not ok or type(result) ~= "number" then
+                t.Text = "Retry"
+                return
+            end
+            cache[repo] = result
+            draw(result)
+            ctx.emit(result)
+        end
+        local tag = ctx.label(repo, 0, 43, 242, 11)
+        tag.TextTransparency = 0.38
+    end
+    local function toggler(ctx)
+        local c, u, m = ctx.control, ctx.u, ctx.m
+        local b = ctx.button("", 41, 41, 0, 0, function()
+            c:Replay()
+        end, true)
+        local sun = u.icon(b, "sun", px(10, 10), 21, "Black")
+        local moon = u.icon(b, "moon", px(10, 10), 21, "Black")
+        local screen = ctx.stage.Parent
+        local change = Motion.value(m, 0, "selection", function(t)
+            t = math.clamp(t, 0, 1)
+            moon.Visible = t < 0.5
+            sun.Visible = not moon.Visible
+            sun.Rotation = 180 * t - 180
+            moon.Rotation = 180 * t
+            screen.BackgroundColor3 = Color3.fromRGB(11, 11, 11):Lerp(Color3.fromRGB(222, 224, 233), t)
+        end)
+        change(0, true)
+        local on = false
+        c.play = function()
+            on = not on
+            change(if on then 1 else 0)
+            if ctx.options.Themes then
+                local value = ctx.options.Themes[if on then 2 else 1]
+                if ctx.options.Window then
+                    ctx.options.Window:SetTheme(value)
+                else
+                    Theme.set(value)
+                end
+            end
+            ctx.emit(on)
+        end
+    end
+    local function action(ctx)
+        local name, m, u, o, c = ctx.name, ctx.m, ctx.u, ctx.options, ctx.control
+        if name == "Theme Toggler" or name == "Theme Toggler Button" then
+            toggler(ctx)
+            return
+        end
+        if name == "GitHub Stars" or name == "GitHub Stars Button" then
+            github(ctx)
+            return
+        end
+        local compact = name == "Icon Button" or name == "Copy Button"
+        local title = if compact
+            then ""
+            else o.Text or ({
+                ["Flip Button"] = "Front",
+                ["Magnetic"] = "Magnetic",
+                Shine = "Get started",
+                Particles = "Click me",
+            })[name] or name
+        local raised = not (name == "Liquid Button" or name == "Icon Button" or name == "Particles")
+        local b, t = ctx.button(
+            title,
+            if compact then 39 else math.clamp(#title * 9 + 29, 78, 211),
+            40,
+            0,
+            0,
+            function()
+                c:Replay()
+            end,
+            raised
+        )
+        t.TextSize = 16
+        local effect = ({
+            ["Flip Button"] = "Flip",
+            ["Liquid Button"] = "Liquid",
+            ["Ripple Button"] = "Ripple",
+            ["Magnetic"] = "Magnetic",
+            ["Shine"] = "Shine",
+            Particles = "Particles",
+        })[name]
+        if effect then
+            m:Give(
+                E.attach(
+                    b,
+                    effect,
+                    { Color = if raised then "Black" else "White", Label = t, Back = o.Back or "Back", Opacity = 0.28 }
+                )
+            )
+        end
+        local icon, check
+        if compact then
+            icon = u.icon(
+                b,
+                o.Icon or (if raised then "copy" else "heart"),
+                px(10, 10),
+                19,
+                if raised then "Black" else "White"
+            )
+            check = u.icon(b, "check", px(10, 10), 19, if raised then "Black" else "White")
+            check.Visible = false
+        end
+        local scale = UI.create("UIScale", b, {})
+        local press = Motion.value(m, 1, "press", function(x)
+            scale.Scale = x
+        end)
+        local active = false
+        c.play = function()
+            if not Motion.reduced then
+                press(0.97, true)
+                press(1)
+            end
+            if name == "Copy Button" then
+                local ok, reason = C.Host.copy(o.Text or o.CopyValue or "Polymorph UI", o.CopyText)
+                if not ok then
+                    if o.Window then o.Window:Notify({ Title = reason, Snackbar = true }) end
+                    return
+                end
+                icon.Visible = false
+                check.Visible = true
+                m:Give(
+                    task.delay(1.3, function()
+                        check.Visible = false
+                        icon.Visible = true
+                    end),
+                    "copied"
+                )
+            elseif name == "Icon Button" then
+                active = not active
+                if active then Fx.burst(ctx.stage, m, UDim2.fromScale(0.5, 0.5), "Particles", "Coral") end
+                b.BackgroundColor3 = if active then Color3.fromRGB(163, 39, 73) else dark
+            elseif name == "Particles" then
+                Fx.burst(ctx.stage, m, UDim2.fromScale(0.5, 0.5), "Particles", o.Color or "White")
+            end
+            ctx.emit(if name == "Icon Button" then active else title)
+        end
+    end
+    local function pinList(ctx)
+        local u, m, o = ctx.u, ctx.m, ctx.options
+        local items = o.Items or { "Drafts", "Projects", "Inbox", "Archive" }
+        local pins = table.clone(o.Pinned or { true, true, false, false })
+        local list = {}
+        local top = ctx.label("Pinned", 0, -78, 158, 12)
+        local rest = ctx.label("All", 0, 0, 158, 12)
+        top.TextXAlignment = Enum.TextXAlignment.Left
+        rest.TextXAlignment = Enum.TextXAlignment.Left
+        local function render(snap)
+            local k = 0
+            local order = {}
+            for _, state in { true, false } do
+                if not state then rest.Position = d(0.5, 0, 0.5, -53 + k * 32) end
+                for i, entry in list do
+                    if (pins[i] == true) == state then
+                        entry.move(-57 + k * 32 + (if state then 0 else 25), snap)
+                        entry.icon.Rotation = if state then 0 else 45
+                        entry.icon.Position = d(1, -26, 0, 6)
+                        entry.btn.BackgroundColor3 = if state then Color3.fromRGB(47, 44, 55) else dark
+                        table.insert(order, items[i])
+                        k += 1
+                    end
+                end
+            end
+            if not snap then ctx.emit(order) end
+        end
+        for i = 1, math.min(4, #items) do
+            local btn, t = ctx.button(items[i], 164, 29, 0, 0, function()
+                pins[i] = not pins[i]
+                render(false)
+            end)
+            t.Position = px(10, 0)
+            t.TextXAlignment = Enum.TextXAlignment.Left
+            t.TextSize = 12
+            list[i] = {
+                btn = btn,
+                icon = u.icon(btn, "pin", nil, 16, "Text"),
+                move = Motion.value(m, 0, "reflow", function(y)
+                    btn.Position = d(0.5, 0, 0.5, math.round(y))
+                end),
+            }
+        end
+        render(true)
+    end
+    local function motionGrid(ctx)
+        local u, m = ctx.u, ctx.m
+        local panel = ctx.place(u.box(ctx.stage, light, 12, px(138, 53)))
+        local grid = {}
+        for i = 0, 24 do
+            local dot = u.box(panel, dark, 999, px(4, 4), px(13 + (i % 5) * 7, 11 + math.floor(i / 5) * 7))
+            grid[i + 1] = dot
+            dot.BackgroundTransparency = 0.45
+        end
+        local run = true
+        local b, t = u.button(panel, "Pause", nil, "Black", 10, px(83, 46), px(52, 3), function()
+            ctx.control:Replay()
+        end)
+        local elapsed = 0
+        local loop = Motion.loop(m, panel, function(dt)
+            elapsed += dt
+            for i, dot in grid do
+                local x, y = (i - 1) % 5 - 2, math.floor((i - 1) / 5) - 2
+                dot.BackgroundTransparency = 0.89
+                    - 0.85 * math.max(0, math.cos(elapsed * 5 - math.sqrt(x * x + y * y) * 1.6))
+            end
+        end)
+        ctx.control.play = function()
+            run = not run
+            loop(run)
+            t.Text = if run then "Pause" else "Start"
+            ctx.emit(run)
+        end
+    end
+    local function transition(ctx)
+        local u, m = ctx.u, ctx.m
+        local pages = ctx.options.Items or { "Home", "Library", "Settings" }
+        local panel = ctx.place(u.box(ctx.stage, "Card", 11, px(218, 150), nil, "TextButton"))
+        panel.ClipsDescendants = true
+        local elements = {}
+        local i = 1
+        for j, title in pages do
+            local a = u.box(panel, Color3.fromHSV((0.56 + j * 0.073) % 1, 0.64, 0.39), 11)
+            u.text(a, title, d(1, -20, 0, 23), px(12, 89), "White", 22, true)
+            u.text(a, "Click for next page", d(1, -20, 0, 21), px(12, 116), "White", 12)
+            u.icon(a, ({ "grid", "folder", "controls" })[(j - 1) % 3 + 1], px(158, 19), 38, "White")
+            local move = Motion.value(m, 0, "slide", function(x)
+                a.Position = d(x, 0, 0, 0)
+            end)
+            move(if j == 1 then 0 else 1, true)
+            elements[j] = move
+        end
+        ctx.control.play = function()
+            elements[i](-1)
+            i = i % #elements + 1
+            elements[i](1, true)
+            elements[i](0)
+            ctx.emit(pages[i])
+        end
+        u.tap(panel, ctx.control.play)
+    end
+    return function(ctx)
+        local name, m, u, c, o = ctx.name, ctx.m, ctx.u, ctx.control, ctx.options
+        if Fx.build(ctx) then return end
+        if name == "Pinned List" then
+            pinList(ctx)
+        elseif name == "Motion Grid" then
+            motionGrid(ctx)
+        elseif name == "Page Transition" then
+            transition(ctx)
+        elseif name == "Scroll Progress" then
+            Fx.scroll(ctx)
+        elseif name == "Spring" then
+            local b, t = u.button(ctx.stage, "Drag", "White", "Black", 999, px(61, 61), nil, function()
+                ctx.emit(Vector2.zero)
+            end)
+            ctx.place(b, 0, 0)
+            t.TextSize = 16
+            b:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+            local x, y = 0, 0
+            local function place()
+                b.Position = d(0.5, math.round(x), 0.5, math.round(y))
+            end
+            local sx = Motion.value(m, 0, "bounce", function(v)
+                x = v
+                place()
+            end)
+            local sy = Motion.value(m, 0, "bounce", function(v)
+                y = v
+                place()
+            end)
+            local origin
+            UI.pointer(m, b, function(_, _, first, p)
+                if first then origin = p end
+                local v = (p - origin) / UI.scale(b)
+                sx(math.clamp(v.X, -93, 93), true)
+                sy(math.clamp(v.Y, -61, 61), true)
+            end, function()
+                ctx.emit(Vector2.new(x, y))
+                sx(0)
+                sy(0)
+            end)
+        elseif name == "Avatar Group" then
+            local players = o.Users or {}
+            if not o.Users then
+                for _, p in game.Players:GetPlayers() do
+                    table.insert(players, p.UserId)
+                end
+            end
+            local n = math.min(4, #players)
+            local layer = ctx.place(u.box(ctx.stage, nil, nil, px(n * 40 + 14, 60)))
+            for j = 1, n do
+                local img = u.box(layer, "High", 999, px(51, 51), px((j - 1) * 40, 6), "ImageButton")
+                img.Image = "rbxthumb://type=AvatarHeadShot&id=" .. players[j] .. "&w=100&h=100"
+                local lift = Motion.value(m, 0, "highlight", function(y)
+                    img.Position = px((j - 1) * 40, 6 - y)
+                end)
+                m:Connect(img.MouseEnter, function()
+                    lift(11)
+                    img.ZIndex = 8
+                end)
+                m:Connect(img.MouseLeave, function()
+                    lift(0)
+                    img.ZIndex = 1
+                end)
+                m:Connect(img.Activated, function()
+                    ctx.emit(players[j])
+                end)
+            end
+        elseif name == "Cursor" then
+            local zone = ctx.place(u.box(ctx.stage, "Card", 14, px(215, 138)))
+            u.label(zone, "Move here", "Sub", 15, true)
+            local dot = u.box(zone, "Primary", 999, px(16, 16))
+            dot.AnchorPoint = UI.center
+            local x, y = 0.5, 0.77
+            local function draw()
+                dot.Position = UDim2.fromScale(x, y)
+            end
+            local mx = Motion.value(m, x, "highlight", function(v)
+                x = v
+                draw()
+            end)
+            local my = Motion.value(m, y, "highlight", function(v)
+                y = v
+                draw()
+            end)
+            draw()
+            local function point(a, b)
+                mx(math.clamp(a, 0.05, 0.95))
+                my(math.clamp(b, 0.08, 0.92))
+            end
+            m:Connect(zone.MouseMoved, function(a, b)
+                point(
+                    (a - zone.AbsolutePosition.X) / zone.AbsoluteSize.X,
+                    (b - zone.AbsolutePosition.Y) / zone.AbsoluteSize.Y
+                )
+            end)
+            UI.pointer(m, zone, point)
+        elseif name == "Bottom Navigation" then
+            local items = o.Items or { "Home", "Explore", "Saved" }
+            local label = ctx.label(items[1], 0, -22, 215, 19)
+            local shift = Motion.value(m, 0, "slide", function(y)
+                label.Position = d(0.5, 0, 0.5, -22 + y)
+            end)
+            ctx.mount("SegmentedControl", {
+                Items = items,
+                Value = items[1],
+                TextSize = 13,
+                Callback = function(v)
+                    label.Text = v
+                    shift(11, true)
+                    shift(0)
+                    ctx.emit(v)
+                end,
+            }, 232, 41, 0, 42)
+        else
+            action(ctx)
+        end
+    end
+end
+modules["Core.PrimitiveCatalog"] = function()
+    -- Categories mirror the Animate UI primitives index. Keys are stable, untranslated values.
+    local catalog = {
+        ["Texts"] = {
+            "Gradient Text",
+            "Highlight Text",
+            "Morphing Text",
+            "Rolling Text",
+            "Rotating Text",
+            "Shimmering Text",
+            "Sliding Text",
+            "Splitting Text",
+            "Swapping Text",
+            "Typing Text",
+        },
+        ["Numbers"] = { "Counting Number", "Scrolling Number", "Sliding Number" },
+        ["Buttons"] = {
+            "Button",
+            "Copy Button",
+            "Flip Button",
+            "GitHub Stars Button",
+            "Icon Button",
+            "Liquid Button",
+            "Ripple Button",
+            "Theme Toggler Button",
+        },
+        ["Effects"] = {
+            "Auto Height",
+            "Blur",
+            "Click",
+            "Effect",
+            "Fade",
+            "Highlight",
+            "Image Zoom",
+            "Magnetic",
+            "Particles",
+            "Scroll Fade",
+            "Shine",
+            "Slide",
+            "Theme Toggler",
+            "Tilt",
+            "Zoom",
+        },
+        ["Animate UI"] = {
+            "Avatar Group",
+            "Bottom Navigation",
+            "Cursor",
+            "GitHub Stars",
+            "Motion Grid",
+            "Page Transition",
+            "Pinned List",
+            "Scroll Progress",
+            "Spring",
+        },
+        ["Components"] = {
+            "Accordion",
+            "Alert Dialog",
+            "Carousel",
+            "Checkbox",
+            "Code Block",
+            "Collapsible",
+            "Combobox",
+            "Context Menu",
+            "Dialog",
+            "Drawer",
+            "Dropdown Menu",
+            "Hover Card",
+            "Input OTP",
+            "Menubar",
+            "Navigation Menu",
+            "Pagination",
+            "Popover",
+            "Preview Link Card",
+            "Progress",
+            "Questionnaire",
+            "Radio Group",
+            "Select",
+            "Sheet",
+            "Sidebar",
+            "Slider",
+            "Switch",
+            "Tabs",
+            "Toast",
+            "Toggle",
+            "Toggle Group",
+            "Tooltip",
+        },
+        ["Backgrounds"] = { "Bubble", "Glyph", "Gradient", "Gravity Stars", "Hexagon", "Hole", "Stars", "Topography" },
+    }
+    for _, names in catalog do
+        table.freeze(names)
+    end
+    return table.freeze(catalog)
+end
+modules["Core.PrimitiveControls"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI, Motion = C.UI, C.Motion
+    local px, d = UI.px, UI.d
+    local function questionnaire(ctx)
+        local steps = ctx.options.Questions
+            or {
+                { Title = "Choose a layout", Options = { "Top", "Side" } },
+                { Title = "Choose a cursor", Options = { "Ring", "Arrow" } },
+            }
+        local answers, index = {}, 1
+        local prompt = ctx.label("", 0, -47, 221, 17)
+        local panel = ctx.place(ctx.u.box(ctx.stage, nil, nil, px(205, 96)), 0, 20)
+        local enter = Motion.value(ctx.m, 0, "slide", function(x)
+            panel.Position = d(0.5, math.round(x), 0.5, 20)
+        end)
+        local function page()
+            local spec = steps[index]
+            local group = ctx.m:Give(C.Maid.new(), "questions")
+            local u = UI.new(group)
+            prompt.Text = if spec then spec.Title else "Preferences selected"
+            enter(28, true)
+            enter(0)
+            if not spec then
+                group:Give(
+                    u.text(
+                        panel,
+                        table.concat(answers, "  ·  "),
+                        d(1, 0, 0, 25),
+                        px(0, 4),
+                        "Text",
+                        15,
+                        true,
+                        Enum.TextXAlignment.Center
+                    )
+                )
+                group:Give(
+                    (
+                        u.button(panel, "Start again", "High", "Text", 11, d(1, 0, 0, 38), px(0, 45), function()
+                            index = 1
+                            answers = {}
+                            page()
+                        end)
+                    )
+                )
+                ctx.emit(table.clone(answers))
+                return
+            end
+            local h = math.floor(96 / #spec.Options)
+            for i, v in spec.Options do
+                group:Give(
+                    (
+                        u.button(panel, v, "High", "Text", 10, d(1, 0, 0, h - 6), px(0, h * (i - 1)), function()
+                            answers[index] = v
+                            index += 1
+                            page()
+                        end)
+                    )
+                )
+            end
+        end
+        page()
+    end
+    local function menu(ctx)
+        local name, o, u = ctx.name, ctx.options, ctx.u
+        local bar = name == "Menubar" or name == "Navigation Menu"
+        local anchor
+        local sections = if name == "Menubar" then { "View", "Window" } else { "Design", "Library" }
+        local groups = {
+            View = { "Interface", "Colors" },
+            Window = { "Profiles", "Shortcuts" },
+            Design = { "Appearance", "Animations" },
+            Library = { "Tools", "Music" },
+        }
+        local function open(btn, items)
+            ctx.popup(btn, "menu", 200, 16 + 36 * #items, function(body, t, pop)
+                local pill = t.box(body, "Card", 10, d(1, -14, 0, 34), px(7, 8))
+                local shift = Motion.value(pop.maid, 8, "highlight", function(y)
+                    pill.Position = px(7, math.round(y))
+                end)
+                for i, item in items do
+                    local option = if type(item) == "table" then item else { Title = tostring(item) }
+                    local y = 8 + (i - 1) * 36
+                    local hit = t.button(body, option.Title, nil, "Text", 9, d(1, -14, 0, 34), px(7, y), function()
+                        pop:Close()
+                        if option.Callback then
+                            option.Callback()
+                        elseif o.Window and o.Window.names[option.Title] then
+                            o.Window:SelectTab(option.Title)
+                        end
+                        ctx.emit(option.Title)
+                    end)
+                    pop.maid:Connect(hit.MouseEnter, function()
+                        shift(y)
+                    end)
+                    pop.maid:Connect(hit.SelectionGained, function()
+                        shift(y)
+                    end)
+                end
+            end)
+        end
+        if bar then
+            for i, v in sections do
+                local btn
+                btn = ctx.button(v, 92, 36, if i == 1 then -48 else 48, 0, function()
+                    open(btn, if o.Menus then o.Menus[v] or {} else groups[v])
+                end)
+            end
+        else
+            local function show()
+                open(anchor, o.Items or { "Interface", "Colors", "Profiles" })
+            end
+            anchor = ctx.button(if name == "Context Menu" then "Right click" else "Open menu", 122, 38, 0, 0, show)
+            ctx.m:Connect(anchor.MouseButton2Click, show)
+        end
+    end
+    local function hover(ctx)
+        local o, m, name = ctx.options, ctx.m, ctx.name
+        local preview = name == "Preview Link Card"
+        local trigger
+        local function open()
+            local current = ctx.control.popup
+            if current and not current.closed then return end
+            local title = o.Text or (if preview then "GitHub repository" else "Profile")
+            local url = o.Url or "https://github.com/" .. (o.Repository or "JustASocial/Polymorph-UI")
+            ctx.popup(trigger, "tooltip", 288, if preview then 123 else 92, function(body, t, pop)
+                t.text(body, title, d(1, -28, 0, 24), px(14, 12), "Text", 16, true)
+                local desc = t.text(
+                    body,
+                    o.Desc or (if preview then url else game.Players.LocalPlayer.DisplayName),
+                    d(1, -28, 0, 36),
+                    px(14, 35),
+                    "Sub",
+                    14
+                )
+                desc.TextWrapped = true
+                if preview then
+                    local label
+                    local button, txt = t.button(
+                        body,
+                        "Copy link",
+                        "Card",
+                        "Text",
+                        10,
+                        d(1, -24, 0, 32),
+                        px(12, 78),
+                        function()
+                            local ok = C.Host.copy(url, o.CopyText)
+                            label.Text = if ok then "Copied" else "Clipboard unavailable"
+                        end
+                    )
+                    label = txt
+                end
+                pop.maid:Connect(body.MouseEnter, function()
+                    m:Remove("leave")
+                end)
+                pop.maid:Connect(body.MouseLeave, function()
+                    pop:Close()
+                end)
+                pop.maid:Give(task.delay(6, function()
+                    pop:Close()
+                end))
+            end)
+        end
+        trigger = ctx.button(if preview then "Preview link" else "View profile", 130, 39, 0, 0, open)
+        m:Connect(trigger.MouseEnter, function()
+            m:Remove("leave")
+            m:Give(task.delay(0.18, open), "enter")
+        end)
+        m:Connect(trigger.MouseLeave, function()
+            m:Remove("enter")
+            m:Give(
+                task.delay(0.22, function()
+                    ctx.control:Close()
+                end),
+                "leave"
+            )
+        end)
+    end
+    local function switcher(ctx)
+        local multiple = ctx.name == "Toggle Group"
+        local items = ctx.options.Items or (if multiple then { "Bold", "Italic", "Underline" } else { "Bold" })
+        local set = {}
+        local w = math.floor(226 / #items)
+        local label = ctx.label("Typography", 0, -32, 230, 25)
+        for i, word in items do
+            local fn
+            local b, t = ctx.button(word, math.min(88, w - 5), 36, (i - (#items + 1) / 2) * w, 24, function()
+                fn()
+            end)
+            t.TextSize = 13
+            local on = Motion.value(ctx.m, 0, "color", function(x)
+                b.BackgroundColor3 = Color3.fromRGB(28, 28, 28):Lerp(Color3.fromRGB(244, 244, 244), x)
+                t.TextColor3 = Color3.new(1 - x, 1 - x, 1 - x)
+            end, true)
+            fn = function()
+                set[word] = not set[word]
+                on(if set[word] then 1 else 0)
+                label.RichText = true
+                local text = ctx.options.Text or "Typography"
+                for k, tag in { Bold = "b", Italic = "i", Underline = "u" } do
+                    if set[k] then text = "<" .. tag .. ">" .. text .. "</" .. tag .. ">" end
+                end
+                label.Text = text
+                if multiple then
+                    ctx.emit(table.clone(set))
+                else
+                    ctx.emit(set[word])
+                end
+            end
+        end
+    end
+    return function(ctx)
+        local n, u, m, o = ctx.name, ctx.u, ctx.m, ctx.options
+        local function use(kind, defaults, width, height)
+            local cfg = table.clone(defaults or {})
+            for k, v in o.Props or {} do
+                cfg[k] = v
+            end
+            if not cfg.Callback then cfg.Callback = ctx.emit end
+            if o.Value ~= nil then cfg.Value = o.Value end
+            local obj = ctx.mount(kind, cfg, width or 212, height or 39)
+            ctx.control.Content = obj
+            return obj
+        end
+        if n == "Accordion" or n == "Collapsible" then
+            use(if n == "Accordion" then "Accordion" else "Section", {
+                Title = o.Text or "Preferences",
+                Opened = n == "Accordion",
+                OnSelect = function(item)
+                    if o.Window and o.Window.names.Appearance then o.Window:SelectTab("Appearance") end
+                    ctx.emit(item)
+                end,
+                Items = o.Items or { { Title = "Choose a layout" }, { Title = "Set a theme" } },
+            }, 226, 40)
+        elseif n == "Carousel" then
+            use(
+                "Carousel",
+                {
+                    Items = o.Items
+                        or {
+                            { Title = "Design", Desc = "Arrange the controls." },
+                            { Title = "Build", Desc = "Choose a theme." },
+                            { Title = "Ship", Desc = "Save your profile." },
+                        },
+                },
+                225,
+                116
+            )
+        elseif n == "Checkbox" or n == "Switch" then
+            use(
+                if n == "Checkbox" then "CardCheckbox" else "Toggle",
+                { Title = o.Text or "Notifications", Value = true, Compact = n == "Switch" },
+                191,
+                49
+            )
+        elseif n == "Code Block" then
+            use("CodeBlock", { Title = "Luau", Code = o.Code or "local speed = 1\nreturn speed" }, 227, 122)
+        elseif n == "Select" or n == "Combobox" then
+            use(
+                if n == "Select" then "Dropdown" else "Combobox",
+                {
+                    Values = o.Items or { "Mint", "Lavender", "Peach" },
+                    Value = if n == "Select" then "Mint" else { "Mint" },
+                    Searchable = n == "Combobox",
+                },
+                216,
+                40
+            )
+        elseif n == "Context Menu" or n == "Menubar" or n == "Navigation Menu" or n == "Dropdown Menu" then
+            menu(ctx)
+        elseif n == "Hover Card" or n == "Preview Link Card" then
+            hover(ctx)
+        elseif n == "Alert Dialog" or n == "Dialog" then
+            local alert = n == "Alert Dialog"
+            use(
+                "Dialog",
+                {
+                    Trigger = if alert then "Show alert" else "Open dialog",
+                    Title = o.Text or (if alert then "Reduce motion?" else "Open appearance?"),
+                    Desc = o.Desc or (if alert
+                        then "Keep fades and disable movement. Restore motion in Transitions."
+                        else "Choose a font, cursor or seasonal theme."),
+                    Buttons = {
+                        { Title = "Cancel" },
+                        {
+                            Title = if alert then "Reduce" else "Open",
+                            Variant = "Filled",
+                            Callback = function()
+                                if alert then
+                                    Motion.configure(true)
+                                elseif o.Window then
+                                    o.Window:SelectTab("Appearance")
+                                end
+                                ctx.emit(true)
+                            end,
+                        },
+                    },
+                },
+                136,
+                39
+            )
+        elseif n == "Drawer" or n == "Sheet" then
+            local obj = use(
+                "SlideOverDrawer",
+                {
+                    Trigger = "Open " .. n:lower(),
+                    Title = o.Text or "Preferences",
+                    PanelHeight = 384,
+                    Edge = if n == "Drawer" then "Bottom" else "Right",
+                },
+                140,
+                40
+            )
+            ctx.control.play = function()
+                obj:Open()
+            end
+        elseif n == "Input OTP" then
+            use("SegmentedKeyInput", { Groups = 3, Digits = 2 }, 234, 42)
+        elseif n == "Pagination" then
+            use("Pagination", { Pages = o.Pages or 4 }, 224, 37)
+        elseif n == "Popover" then
+            use(
+                "Popup",
+                {
+                    Title = "Preferences",
+                    Trigger = "Open popover",
+                    Items = o.Items or { { Title = "Frame counter", Value = true }, {
+                            Title = "Tooltips",
+                            Value = true,
+                        } },
+                    PanelHeight = 195,
+                },
+                142,
+                40
+            )
+        elseif n == "Progress" then
+            local bar = ctx.mount("Progress", { Variant = "Linear", Value = 0, Thickness = 7 }, 195, 32, 0, -13)
+            local function start()
+                bar:Set(0, true)
+                bar.render(0, true)
+                bar:Set(100)
+            end
+            ctx.control.play = start
+            ctx.button("Replay", 76, 26, 0, 29, start)
+            start()
+        elseif n == "Questionnaire" then
+            questionnaire(ctx)
+        elseif n == "Radio Group" then
+            local group = {}
+            for i, item in o.Items or { "Small", "Medium", "Large" } do
+                ctx.mount("CardRadio", {
+                    Title = item,
+                    Group = group,
+                    Value = i == 2,
+                    Callback = function(on)
+                        if on then ctx.emit(item) end
+                    end,
+                }, 168, 39, 0, (i - 2) * 44)
+            end
+        elseif n == "Sidebar" then
+            local panel = u.box(ctx.stage, "Card", 8, px(125, 170), px(7, 10))
+            panel.ClipsDescendants = true
+            local open = true
+            local slide = Motion.value(m, 125, "selection", function(x)
+                panel.Size = px(math.round(x), 170)
+            end)
+            for i, v in o.Items or { "Interface", "Colors", "Music", "Profiles" } do
+                u.button(panel, v, nil, "Text", 7, px(120, 35), px(2, 7 + 38 * (i - 1)), function()
+                    if o.Window then o.Window:SelectTab(v) end
+                    ctx.emit(v)
+                end)
+            end
+            ctx.button("Menu", 76, 32, 65, 0, function()
+                open = not open
+                slide(if open then 125 else 0)
+            end)
+        elseif n == "Slider" then
+            use("Slider", { Title = o.Text or "Volume", Value = 55, Variant = "CapsuleInset" }, 214, 56)
+        elseif n == "Tabs" then
+            local label = ctx.label("Overview", 0, 28, 215, 16)
+            local shift = Motion.value(m, 0, "slide", function(x)
+                label.Position = d(0.5, math.round(x), 0.5, 28)
+            end)
+            ctx.mount("HorizontalTabs", {
+                Items = o.Items or { "Overview", "Activity", "Settings" },
+                TextSize = 13,
+                Value = "Overview",
+                Callback = function(v)
+                    label.Text = v
+                    shift(15, true)
+                    shift(0)
+                    ctx.emit(v)
+                end,
+            }, 221, 40, 0, -23)
+        elseif n == "Toast" then
+            ctx.button("Show toast", 119, 39, 0, 0, function()
+                local value = o.Text or "Your notification"
+                if o.Window then
+                    o.Window:Notify({ Title = value, Snackbar = true })
+                else
+                    ctx.popup(ctx.stage, "toast", 298, 52, function(body, t, pop)
+                        t.label(body, value, "Text", 15, true)
+                        pop.maid:Give(task.delay(3, function()
+                            pop:Close()
+                        end))
+                    end)
+                end
+                ctx.emit(value)
+            end, true)
+        elseif n == "Toggle" or n == "Toggle Group" then
+            switcher(ctx)
+        elseif n == "Tooltip" then
+            local b = ctx.button("Hover here", 118, 38, 0, 0, function()
+                ctx.control:Replay()
+            end)
+            local tip = use(
+                "Tooltip",
+                { Title = o.Text or "A helpful hint", Anchor = b, Width = 170, PanelHeight = 39 },
+                0,
+                0
+            )
+            ctx.control.play = function()
+                tip:Open()
+            end
+        else
+            error("Unregistered component " .. n)
+        end
+    end
+end
+modules["Core.PrimitiveEffects"] = function()
+    --!optimize 2
+    local C = getModule("Core.Control")
+    local UI, Motion = C.UI, C.Motion
+    local E = getModule("Core.Effects")
+    local px, d = UI.px, UI.d
+    local Fx = {}
+    local burst = E.burst
+    Fx.burst = burst
+    -- Multi-sample text softness for a local element. No global lighting blur.
+    local function trio(ctx)
+        local name, m, u = ctx.name, ctx.m, ctx.u
+        local cells = {}
+        local slide = name == "Slide" or name == "Effect"
+        local zoom = name == "Zoom" or name == "Effect"
+        local blur = name == "Blur" or name == "Effect"
+        for i, text in { "Design", "Build", "Ship" } do
+            local cell = ctx.place(u.box(ctx.stage, Color3.fromRGB(38, 38, 38), 9, px(64, 53)), (i - 2) * 72, -14)
+            local label = u.label(cell, text, "White", 12, true)
+            local halo = {}
+            if blur then
+                for j = 1, 8 do
+                    halo[j] = u.label(cell, text, "White", 12, true)
+                end
+            end
+            local scale = UI.create("UIScale", cell, {})
+            cells[i] = function(p)
+                local x = E.out(p)
+                local left = 1 - x
+                cell.BackgroundTransparency = left
+                label.TextTransparency = if blur then 1 - x * x else left
+                if slide then cell.Position = d(0.5, (i - 2) * 72, 0.5, -14 + math.round(23 * left)) end
+                if zoom then scale.Scale = 1 - 0.36 * left end
+                for j, sample in halo do
+                    local a = j * math.pi / 4
+                    sample.Position = px(math.cos(a) * left * 5, math.sin(a) * left * 5)
+                    sample.TextTransparency = 1 - x * left * 0.42
+                end
+            end
+        end
+        local function rest()
+            for _, draw in cells do
+                draw(1)
+            end
+        end
+        local delay = ctx.options.Stagger or 0.12
+        local duration = ctx.options.Duration or 0.42
+        local play = E.track(m, ctx.stage, function(t)
+            for i, draw in cells do
+                draw(math.clamp((t - (i - 1) * delay) / duration, 0, 1))
+            end
+            return t >= duration + delay * 2
+        end, rest)
+        ctx.control.play = play
+        local b, t = ctx.button("Replay", 64, 23, 0, 37, play)
+        t.Position = px(7, 0)
+        t.TextSize = 12
+        u.icon(b, "replay", px(6, 5), 13, "White")
+        play()
+    end
+    local function scroll(ctx)
+        local fade = ctx.name == "Scroll Fade"
+        local u, m = ctx.u, ctx.m
+        local container = ctx.place(u.box(ctx.stage, "Surface", 10, px(195, 147)))
+        local view = u.box(container, nil, nil, d(1, -8, 1, -10), px(4, 5), "ScrollingFrame")
+        local items = ctx.options.Items
+            or {
+                "Interface",
+                "Navigation",
+                "Auto height",
+                "Scroll fade",
+                "Theme toggler",
+                "Key binding",
+                "Frame counter",
+                "Gradient text",
+                "Playlists",
+                "Tabs",
+                "Library",
+                "Cursor",
+            }
+        view.ScrollBarThickness = 2
+        view.CanvasSize = px(0, 27 * #items)
+        local labels = {}
+        for i, line in items do
+            labels[i] = u.text(view, tostring(line), d(1, -20, 0, 26), px(10, 27 * (i - 1)), "Text", 13)
+        end
+        local track = u.box(container, "Mint", 4, px(1, 3))
+        track.Visible = not fade
+        local function update()
+            local y = view.CanvasPosition.Y
+            local h = view.AbsoluteSize.Y
+            local max = math.max(1, view.AbsoluteCanvasSize.Y - h)
+            track.Size = d(math.clamp(y / max, 0, 1), 0, 0, 3)
+            if fade then
+                for _, label in labels do
+                    local level = (label.AbsolutePosition.Y + label.AbsoluteSize.Y * 0.5 - view.AbsolutePosition.Y)
+                        / math.max(1, h)
+                    label.TextTransparency = 1
+                        - math.clamp(
+                            math.min(if y > 1 then level * 4 else 1, if y < max - 1 then (1 - level) * 4 else 1),
+                            0,
+                            1
+                        )
+                end
+            end
+        end
+        for _, property in { "CanvasPosition", "AbsoluteSize", "AbsoluteCanvasSize" } do
+            m:Connect(view:GetPropertyChangedSignal(property), update)
+        end
+        update()
+    end
+    Fx.scroll = scroll
+    function Fx.build(ctx)
+        local name, u, m, o = ctx.name, ctx.u, ctx.m, ctx.options
+        if name == "Blur" or name == "Fade" or name == "Zoom" or name == "Effect" or name == "Slide" then
+            trio(ctx)
+        elseif name == "Auto Height" then
+            local card = ctx.place(u.box(ctx.stage, "Surface", 9, px(213, 44)))
+            card.ClipsDescendants = true
+            local label = u.text(
+                card,
+                o.Text
+                    or "Motion follows the content. Expand this panel to read more.\n\nThe card adjusts to the height of the text and follows changes in the font.",
+                px(189, 130),
+                px(12, 9),
+                "White",
+                13
+            )
+            label.TextWrapped = true
+            label.TextYAlignment = Enum.TextYAlignment.Top
+            label.TextTruncate = Enum.TextTruncate.None
+            local open = false
+            local b, t
+            local height = Motion.value(m, 44, "height", function(h)
+                card.Size = px(213, h)
+                card.Position = d(0.5, 0, 0.5, -17)
+                if b then b.Position = d(0.5, -57, 0.5, math.round(h / 2) + 3) end
+            end)
+            b, t = ctx.button("Show more", 86, 24, -57, 25, function()
+                open = not open
+                height(if open then math.clamp(label.TextBounds.Y / UI.scale(card) + 22, 62, 136) else 44)
+                t.Text = if open then "Show less" else "Show more"
+                ctx.emit(open)
+            end)
+            height(44, true)
+            t.TextSize = 12
+        elseif name == "Click" then
+            local selected = "Ring"
+            local target = u.box(ctx.stage, "Surface", 10, px(228, 117), px(13, 15), "TextButton")
+            target.ClipsDescendants = true
+            u.label(target, "Click anywhere in this area", "Sub", 13)
+            ctx.mount("SegmentedControl", {
+                Items = { "Ring", "Ripple", "Crosshair", "Burst", "Particles" },
+                TextSize = 10,
+                Value = selected,
+                Callback = function(v)
+                    selected = v
+                end,
+            }, 245, 30, 0, 61)
+            m:Connect(target.Activated, function(i)
+                local x, y = 0.5, 0.5
+                if i and i.UserInputType ~= Enum.UserInputType.Gamepad1 then
+                    x = math.clamp(
+                        (i.Position.X - target.AbsolutePosition.X) / math.max(1, target.AbsoluteSize.X),
+                        0,
+                        1
+                    )
+                    y = math.clamp(
+                        (i.Position.Y - target.AbsolutePosition.Y) / math.max(1, target.AbsoluteSize.Y),
+                        0,
+                        1
+                    )
+                end
+                burst(target, m, UDim2.fromScale(x, y), selected, o.Color)
+                ctx.emit(selected)
+            end)
+        elseif name == "Scroll Fade" then
+            scroll(ctx)
+        elseif name == "Highlight" then
+            ctx.mount(
+                "SegmentedControl",
+                {
+                    Items = o.Items or { "Overview", "Activity", "Settings" },
+                    TextSize = 13,
+                    Value = "Overview",
+                    Callback = ctx.emit,
+                },
+                224,
+                37
+            )
+        elseif name == "Image Zoom" or name == "Tilt" then
+            local tilt = name == "Tilt"
+            local card = ctx.place(
+                u.box(ctx.stage, "Card", 11, if tilt then px(126, 161) else px(143, 143), nil, "TextButton")
+            )
+            local img = u.box(card, "High", 9, d(1, -8, 1, if tilt then -40 else -8), px(4, 4), "ImageLabel")
+            img.Image = o.Image
+                or "rbxthumb://type=AvatarHeadShot&id=" .. game.Players.LocalPlayer.UserId .. "&w=420&h=420"
+            if tilt then
+                u.text(
+                    card,
+                    o.Title or "Profile",
+                    d(1, 0, 0, 25),
+                    d(0, 0, 1, -30),
+                    "White",
+                    13,
+                    true,
+                    Enum.TextXAlignment.Center
+                )
+                m:Give(E.attach(card, "Tilt", { Distance = 9 }))
+            end
+            m:Connect(card.Activated, function()
+                ctx.popup(card, "dialog", 446, 446, function(body, t, pop)
+                    local enlarged = t.box(body, "Card", 15, d(1, -18, 1, -18), px(9, 9), "ImageButton")
+                    enlarged.Image = img.Image
+                    enlarged.ScaleType = Enum.ScaleType.Fit
+                    local s = UI.create("UIScale", enlarged, {})
+                    UI.centered(enlarged)
+                    local zoom = Motion.value(pop.maid, 0.4, "entrance", function(x)
+                        s.Scale = x
+                    end)
+                    zoom(1)
+                    t.tap(enlarged, function()
+                        pop:Close()
+                    end)
+                end)
+            end)
+        else
+            return false
+        end
+        return true
+    end
+    return Fx
+end
 modules["Core.ProfileStore"] = function()
     --!strict
     -- Pure state transitions used by the DataStore writer. No network or yielding.
@@ -5286,6 +12122,65 @@ modules["Core.SearchIndex"] = function()
     end
     return Index
 end
+modules["Core.Shortcuts"] = function()
+    --!optimize 2
+    local Bindings = getModule("Core.Bindings")
+    local Motion = getModule("Core.Motion")
+    local function mount(w, cap, options)
+        local function action(title, initial, run)
+            local binding
+            binding = Bindings.register(w.m, {
+                Value = initial,
+                Group = w,
+                Title = title,
+                Enabled = function()
+                    return not w.dead and not w.gated
+                end,
+                Change = function(value)
+                    if binding.owner then
+                        binding.owner:Set(value)
+                    else
+                        binding:set(value)
+                    end
+                end,
+                OnPress = run,
+            })
+            return binding
+        end
+        w.shortcuts = {
+            Toggle = action("Toggle window", options.ToggleKey or "RightShift", function()
+                w:Toggle()
+            end),
+            Search = action("Search", options.SearchKey or "Ctrl+K", function()
+                w:Open()
+                w:Collapse(false)
+                w.search:Focus()
+            end),
+        }
+        function w:SetShortcut(name, value)
+            local entry = assert(self.shortcuts[name], "Unknown shortcut")
+            if entry.owner then
+                entry.owner:Set(value)
+                return entry.value == Bindings.format(value)
+            end
+            return entry:set(value)
+        end
+        function w:GetShortcut(name)
+            return self.shortcuts[name].value
+        end
+        local function update()
+            local key = w.shortcuts.Toggle
+            cap.Text = if key:listening() then "Press keys..." else key.value
+            cap.TextSize = if #cap.Text > 10 then 11 else 13
+        end
+        w.m:Connect(w.shortcuts.Toggle.Changed, update)
+        update()
+        w.u.tap(cap.Parent, function()
+            w.shortcuts.Toggle:listen()
+        end)
+    end
+    return mount
+end
 modules["Core.Signal"] = function()
     --!strict
     -- Synchronous dispatch. New connections wait for the next fire.
@@ -5423,9 +12318,22 @@ modules["Core.ThemeRegistry"] = function()
         themes[name] = table.freeze(t)
         return themes[name]
     end
+    local active = "MD3Dark"
+    local font: Enum.Font? = nil
     function Registry.set(name: string)
         Registry.current = assert(themes[name], "Unknown theme " .. name)
+        active = name
+        if font then
+            local copy = table.clone(Registry.current)
+            copy.Font = font
+            copy.Medium = if font == Enum.Font.BuilderSans then Enum.Font.BuilderSansMedium else font
+            Registry.current = table.freeze(copy)
+        end
         Registry.Changed:Fire(Registry.current)
+    end
+    function Registry.setFont(value: Enum.Font?)
+        font = value
+        Registry.set(active)
     end
     return Registry
 end
@@ -5483,7 +12391,7 @@ modules["Core.UI"] = function()
             local touch = i.UserInputType == Enum.UserInputType.Touch
             if active or (not touch and i.UserInputType ~= Enum.UserInputType.MouseButton1) then return end
             active = i
-            local drag = scope:Give(Maid.new(), "drag_" .. tostring(node))
+            local drag = scope:Give(Maid.new(), node)
             local function sample(input, initial)
                 local p = input.Position
                 local d = p - Vector3.new(node.AbsolutePosition.X, node.AbsolutePosition.Y, 0)
@@ -5556,7 +12464,10 @@ modules["Core.UI"] = function()
                 end
             end
         end
-        m:Connect(Theme.Changed, u.refresh)
+        m:Connect(Theme.Changed, function()
+            u.refresh()
+            if u.onTheme then u.onTheme() end
+        end)
         function u.round(obj, r)
             local corner = Instance.new("UICorner")
             u.bind(corner, "CornerRadius", function(t)
@@ -5596,7 +12507,10 @@ modules["Core.UI"] = function()
                     obj.AutoButtonColor = false
                 else
                     obj.ClearTextOnFocus = false
-                    obj.Font = Enum.Font.BuilderSans
+                    u.bind(obj, "Font", function(t)
+                        return style.Font or t.Font
+                    end)
+                    obj.TextDirection = Enum.TextDirection.Auto
                     obj.TextSize = 15
                     obj.TextXAlignment = Enum.TextXAlignment.Left
                     u.bind(obj, "TextColor3", "Text")
@@ -5611,6 +12525,7 @@ modules["Core.UI"] = function()
             local t = UI.create("TextLabel", parent, {
                 BackgroundTransparency = 1,
                 Text = tostring(str or ""),
+                TextDirection = Enum.TextDirection.Auto,
                 Size = size or UI.full,
                 Position = pos or offset(0, 0),
                 Font = if bold then Enum.Font.BuilderSansMedium else Enum.Font.BuilderSans,
@@ -5650,13 +12565,22 @@ modules["Core.UI"] = function()
             veil.ZIndex = 4
             local corner = btn:FindFirstChildOfClass("UICorner")
             if corner then corner:Clone().Parent = veil end
+            -- Keep labels, the hit target and the layout bounds fixed. Only the state layer contracts.
+            local over, down = 0, 0
+            local function shade()
+                veil.BackgroundTransparency = 1 - math.min(0.22, 0.075 * over + down)
+            end
             local hover = Motion.value(m, 0, "color", function(x)
-                veil.BackgroundTransparency = 1 - 0.09 * x
+                over = x
+                shade()
             end, true)
-            local zoom = UI.create("UIScale", btn, { Scale = 1 })
+            UI.centered(veil)
+            local zoom = UI.create("UIScale", veil, { Scale = 1 })
             local press = Motion.value(m, 1, "press", function(x)
-                zoom.Scale = x
-            end)
+                zoom.Scale = if Motion.reduced then 1 else x
+                down = math.max(0, 1 - x) * 3.1
+                shade()
+            end, true)
             local function lift()
                 hover(0)
                 press(1)
@@ -5676,7 +12600,7 @@ modules["Core.UI"] = function()
                     or i.KeyCode == Enum.KeyCode.ButtonA
                     or i.KeyCode == Enum.KeyCode.Return
                 then
-                    press(style.PressScale or scale or 0.96)
+                    press(style.PressScale or scale or 0.97)
                 end
             end)
             m:Connect(btn.InputEnded, function()
@@ -5798,6 +12722,8 @@ modules["Core.Window"] = function()
     local Builder = getModule("Core.Builder")
     local Catalog = getModule("Core.Catalog")
     local Config = getModule("Core.ConfigManager")
+    local Navigation = getModule("Core.Navigation")
+    local Shortcuts = getModule("Core.Shortcuts")
     local Panels = getModule("Core.Panels")
     local Window = {}
     Window.__index = Window
@@ -5823,7 +12749,10 @@ modules["Core.Window"] = function()
             else which
         if not tab or self.dead then return end
         local prev = self.selected
-        if prev == tab then return tab end
+        if prev == tab then
+            if self.layout == "Top" then self:Collapse(true) end
+            return tab
+        end
         if tab == self.secondary then
             self.secondary = prev
         elseif prev then
@@ -5835,10 +12764,11 @@ modules["Core.Window"] = function()
         tab:Show(if prev and tab.index < prev.index then -1 else 1)
         self.pageTitle.Text = tab.options.PageTitle or tab.Title
         self.crumb.Text = tab.options.Path or "Home   ›   " .. tab.Title
-        self.move((tab.index - 1) * 36, #self.tabs == 1 and not self.started)
+        self.move((tab.index - 1) * 32, #self.tabs == 1 and not self.started)
         self:UpdatePanels()
         self:Warm()
-        if self.mobile then self:Collapse(true) end
+        self:UpdateNavigation(false)
+        if self.mobile or self.layout == "Top" then self:Collapse(true) end
         return tab
     end
     function Window:Tab(options)
@@ -5849,23 +12779,24 @@ modules["Core.Window"] = function()
         local index = #self.tabs + 1
         local tab =
             Builder.new({ options = o, Title = o.Title, index = index, window = self, nodes = {}, columns = {} })
-        local y = (index - 1) * 36
-        local b = u.box(self.nav, nil, 10, d(1, -5, 0, 32), px(0, y), "TextButton")
+        local y = (index - 1) * 32
+        local b = u.box(self.nav, nil, 10, d(1, -5, 0, 30), px(0, y), "TextButton")
         tab.button = b
         b.ZIndex = 2
-        local icon = u.icon(b, o.Icon or "grid", px(9, 8), 16, "Sub")
+        local icon = u.icon(b, o.Icon or "grid", px(9, 7), 16, "Sub")
         local iconScale = UI.create("UIScale", icon, {})
         tab.emphasis = Motion.value(self.m, 1, "checkPop", function(x)
             iconScale.Scale = x
             icon.Rotation = 18 * (1 - x)
         end)
-        u.text(b, o.Title, d(1, -42, 1, 0), px(33, 0), "Text", 15)
+        u.text(b, o.Title, d(1, -36, 1, 0), px(33, 0), "Text", 15)
         u.tap(b, function()
             self:SelectTab(tab)
         end, 0.985)
-        self.nav.CanvasSize = px(0, y + 35)
+        self.nav.CanvasSize = px(0, y + 30)
         self.tabs[index] = tab
         self.names[tab.Title] = tab
+        self:RegisterNavigation(tab)
         self.index.add(tab.Title, tab)
         tab.pane = u.box(self.main, nil, nil, d(1, -28, 1, -89), px(16, 77))
         tab.view = scroll(u, tab.pane, UI.full, px(0, 0))
@@ -5896,10 +12827,10 @@ modules["Core.Window"] = function()
     function Window:Collapse(value)
         self.collapsed = value
         self.rail.Visible = not value
-        local width = if value or self.mobile then 0 else self.sideWidth
+        local width = if self.layout == "Top" or value or self.mobile then 0 else self.sideWidth
         self.main.Position = px(width, 0)
         self.main.Size = d(1, -width, 1, 0)
-        self.menu.Visible = self.mobile or value
+        self.menu.Visible = self.mobile or value or self.layout == "Top"
         self.crumb.Position = px(self.menu.Visible and 47 or 18, 9)
         self.pageTitle.Position = px(self.menu.Visible and 47 or 18, 28)
     end
@@ -5919,6 +12850,9 @@ modules["Core.Window"] = function()
         self:Warm()
     end
     function Window:Close()
+        for _, key in self.shortcuts or {} do
+            key:cancel()
+        end
         self.opened = false
         self.showWindow(false)
         self.reopen.Root.Visible = true
@@ -5940,8 +12874,18 @@ modules["Core.Window"] = function()
         if self.options.OnDestroy then self.options.OnDestroy() end
     end
     Window.Unload = Window.Destroy
-    function Window:SetTheme(name)
-        Theme.set(name)
+    function Window:SetBackground(value, settings)
+        self.m:Remove("background")
+        self.Background = value or "None"
+        if not value or value == "None" then return end
+        local opts = table.clone(settings or {})
+        opts.Value = value
+        opts.Size = UI.full
+        opts.ZIndex = 0
+        opts.Transparent = true
+        opts.Opacity = opts.Opacity or 0.32
+        opts.Density = opts.Density or 35
+        return self.m:Give(Catalog.Background().new(self.Root, opts), "background")
     end
     function Window:Notify(options)
         local opts = table.clone(options)
@@ -5969,7 +12913,6 @@ modules["Core.Window"] = function()
         local o = table.clone(options or {})
         o.Title = o.Title or o.title or o.Name or o.name
         o.Tag = o.Tag or o.subtitle
-        if o.Theme then Theme.set(o.Theme) end
         local m = Maid.new()
         local u = UI.new(m, o)
         local self = setmetatable(
@@ -5980,6 +12923,7 @@ modules["Core.Window"] = function()
         self.ConfigManager = Config.new(self, o.Profiles)
         local screen = UI.create("ScreenGui", o.Parent or Player:WaitForChild("PlayerGui"), {
             Name = o.Name or "Polymorph",
+            AutoLocalize = false,
             ResetOnSpawn = false,
             ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
             DisplayOrder = o.DisplayOrder or 40,
@@ -6041,18 +12985,20 @@ modules["Core.Window"] = function()
             rail,
             o.Title or "Polymorph UI",
             px(self.sideWidth - (if o.Tag then 78 else 25), 26),
-            px(18, 18),
+            px(18, 15),
             "Text",
             18,
             true
         )
-        title.Font = Enum.Font.BuilderSansBold
+        u.bind(title, "Font", function(t)
+            return if t.Font == Enum.Font.BuilderSans then Enum.Font.BuilderSansBold else t.Medium
+        end)
         if o.Tag then
             local x = math.min(self.sideWidth - 70, 24 + title.TextBounds.X)
             u.label(u.box(rail, "Tonal", "Pill", px(57, 19), px(x, 22)), o.Tag, "Primary", 12, true)
         end
-        self.nav = scroll(u, rail, d(1, -26, 1, -(if o.Telemetry then 224 else 128)), px(16, 111))
-        local highlight = u.box(self.nav, "Tonal", 9, d(1, -5, 0, 32))
+        self.nav = scroll(u, rail, d(1, -26, 1, -(if o.Telemetry then 210 else 121)), px(16, 102))
+        local highlight = u.box(self.nav, "Tonal", 9, d(1, -5, 0, 30))
         self.move = Motion.value(m, 0, "selection", function(y)
             highlight.Position = px(0, y)
         end)
@@ -6092,8 +13038,13 @@ modules["Core.Window"] = function()
                                 task.defer(function()
                                     if self.dead or not item.Root then return end
                                     local y = item.Root.AbsolutePosition.Y - tab.view.AbsolutePosition.Y
-                                    tab.view.CanvasPosition =
-                                        Vector2.new(0, math.max(0, tab.view.CanvasPosition.Y + y - 36))
+                                    tab.view.CanvasPosition = Vector2.new(
+                                        0,
+                                        math.max(
+                                            0,
+                                            tab.view.CanvasPosition.Y + y - (if item.gallery then 60 else 36)
+                                        )
+                                    )
                                 end)
                             end
                         end
@@ -6102,7 +13053,7 @@ modules["Core.Window"] = function()
                 end
             end,
         }))
-        self.search.Root.Position = px(17, 62)
+        self.search.Root.Position = px(17, 56)
         local main = u.box(frame, nil, nil)
         self.main = main
         local head = u.box(main, "Rail", 20, d(1, 0, 0, 62))
@@ -6113,12 +13064,9 @@ modules["Core.Window"] = function()
         end)
         self.crumb = u.text(head, "", d(1, -450, 0, 18), px(18, 9), "Sub", 13)
         self.pageTitle = u.text(head, "", d(1, -450, 0, 24), px(18, 28), "Text", 18, true)
-        local button = if typeof(o.ToggleKey) == "EnumItem"
-            then o.ToggleKey
-            else Enum.KeyCode[o.ToggleKey or "RightShift"]
-        local cap = u.box(head, "High", 7, px(78, 24), d(1, -159, 0.5, -12))
+        local cap = u.box(head, "High", 7, px(78, 24), d(1, -159, 0.5, -12), "TextButton")
         u.stroke(cap)
-        u.label(cap, button.Name, "Text", 13)
+        local capText = u.label(cap, "", "Text", 13)
         u.iconButton(head, "minus", d(1, -70, 0.5, -13), 26, function()
             self:Close()
         end, "Sub", "High")
@@ -6153,6 +13101,7 @@ modules["Core.Window"] = function()
                     }
                 )
             )
+            self.quick = quick
             quick.Root.Position = d(1, -290, 0.5, -16)
         end
         local telemetry = u.box(rail, "Card", 14, d(1, -34, 0, 84), d(0, 17, 1, -102))
@@ -6219,6 +13168,7 @@ modules["Core.Window"] = function()
         end
         function self:SetTelemetry(value)
             telemetry.Visible = value
+            self.nav.Size = d(1, -26, 1, if value then -210 else -121)
             tag.Visible = value and not self.mobile and o.HeaderStats == true
             range.Visible = tag.Visible
         end
@@ -6245,7 +13195,7 @@ modules["Core.Window"] = function()
         local reopen = m:Give(Catalog.OpenButton().new(screen, {
             Title = o.Title,
             Version = o.Tag,
-            Size = px(213, 44),
+            Size = px(235, 44),
             Callback = function()
                 self:Open()
             end,
@@ -6253,26 +13203,7 @@ modules["Core.Window"] = function()
         self.reopen = reopen
         reopen.Root.Visible = false
         reopen.Root.Position = px(18, 75)
-        m:Connect(Input.InputBegan, function(i, used)
-            if self.gated or used or Input:GetFocusedTextBox() then return end
-            if i.KeyCode == button then
-                self:Toggle()
-            elseif
-                o.Split == true
-                and i.KeyCode == Enum.KeyCode.BackSlash
-                and Input:IsKeyDown(Enum.KeyCode.LeftControl)
-            then
-                if self.secondary then
-                    self:Unsplit()
-                else
-                    self:Split()
-                end
-            elseif i.KeyCode == Enum.KeyCode.K and Input:IsKeyDown(Enum.KeyCode.LeftControl) then
-                self:Open()
-                self:Collapse(false)
-                self.search:Focus()
-            end
-        end)
+
         local origin, pos
         local drag = u.box(head, nil, nil, d(1, -360, 1, 0), px(44, 0))
         drag.Active = true
@@ -6307,7 +13238,7 @@ modules["Core.Window"] = function()
             self:SetScale(o.Scale or 1)
             if self.mobile ~= mobile then
                 self.mobile = mobile
-                self:Collapse(mobile or o.SidebarCollapsed == true)
+                self:Collapse(self.layout == "Top" or mobile or o.SidebarCollapsed == true)
             end
             self.pageTitle.Size = if mobile then px(147, 22) else d(1, if o.QuickSave then -470 else -330, 0, 24)
             self.crumb.Size = if mobile then px(147, 18) else d(1, if o.QuickSave then -470 else -330, 0, 18)
@@ -6315,6 +13246,8 @@ modules["Core.Window"] = function()
             self:UpdatePanels()
             frame.Position = UDim2.fromScale(0.5, 0.5)
         end
+        Navigation(self)
+        Shortcuts(self, capText, o)
         layout()
         pop(0.94, true)
         self.showWindow(true)
@@ -6363,7 +13296,27 @@ modules["Init"] = function()
     local Pool = getModule("Core.ObjectPool")
     local Maid = getModule("Core.Maid")
     local UI = getModule("Core.UI")
-    local Polymorph = { Icons = Icons, Themes = Theme, Motion = Motion, Components = Catalog, windows = {} }
+    local Host = getModule("Core.Host")
+    local Holidays = getModule("Core.Holidays")
+    local Cursor = getModule("Core.Cursor")
+    local Languages = getModule("Core.Languages")
+    local Polymorph = {
+        Primitives = getModule("Core.PrimitiveCatalog"),
+        Holidays = Holidays,
+        Fonts = Languages.fonts,
+        Effects = getModule("Core.Effects"),
+        Icons = Icons,
+        Themes = Theme,
+        Motion = Motion,
+        Components = Catalog,
+        windows = {},
+    }
+    function Polymorph:Copy(text)
+        return Host.copy(text)
+    end
+    function Polymorph:Capabilities()
+        return Host.capabilities()
+    end
     function Polymorph:CreateWindow(options)
         local opts = table.clone(options or {})
         local old = opts.OnDestroy
@@ -6375,6 +13328,10 @@ modules["Init"] = function()
         end
         Persistence.prepare(opts)
         window = Window.new(opts)
+        Holidays.install(window)
+        Cursor.install(window)
+        Languages.install(window)
+        if opts.Background then window:SetBackground(opts.Background, opts.BackgroundOptions) end
         Persistence.install(window)
         self.windows[window] = true
         self.active = window
@@ -6392,7 +13349,8 @@ modules["Init"] = function()
         return Theme.register(theme.Name, values)
     end
     function Polymorph:SetTheme(name)
-        Theme.set(name)
+        if self.active then return self.active:SetTheme(name) end
+        Theme.set(if name == "Default" then "MD3Dark" else name)
     end
     function Polymorph:SetMotion(reduced, tempo)
         Motion.configure(reduced, tempo)
@@ -6435,10 +13393,10 @@ modules["Themes.MD3Dark"] = function()
         TextScale = 1,
         Icons = {},
         Components = {},
-        Surface = hex("131217"),
-        Rail = hex("18171D"),
-        Card = hex("1E1D23"),
-        High = hex("29282F"),
+        Surface = hex("191919"),
+        Rail = hex("191919"),
+        Card = hex("1F1F1F"),
+        High = hex("323232"),
         Line = hex("3A3748"),
         Primary = hex("CEC0ED"),
         Tonal = hex("534379"),

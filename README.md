@@ -1,14 +1,14 @@
 # Polymorph UI
 
-A single-file Luau interface library for Roblox. Build a settings window with two columns, change its colors at runtime, and save preferences between sessions.
+A single Luau file for Roblox settings panels. Put tabs on the side or across the top, arrange controls in independent columns, and save the layout with your shortcuts and colors.
 
 ![Polymorph UI in Roblox, showing the interface settings, accent picker and window controls](docs/published.png)
 
-[Library](Polymorph.luau) · [Interactive example](Example.luau) · [Component guide](docs/controls.md) · [Profiles and keys](docs/profiles.md)
+[Library](Polymorph.luau) · [Interactive example](Example.luau) · [Controls](docs/controls.md) · [Motion](docs/effects.md) · [Appearance](docs/appearance.md) · [Profiles and keys](docs/profiles.md) · [Music](docs/music.md)
 
 ## Run the example
 
-In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use **Components** in the sidebar for the full gallery. Expand a section to mount its controls.
+In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Open **Animations** for interactive primitives. **Components** groups the core controls by task. **Tools** includes a gradient editor, a contrast meter, a command palette and a log of your own UI events.
 
 ```lua
 local window = assert(loadstring(game:HttpGet(
@@ -31,6 +31,9 @@ local window = UI:CreateWindow({
     Title = "Preferences",
     Size = UDim2.fromOffset(894, 536),
     SidebarWidth = 182,
+    Layout = "Side",
+    Theme = "Default",
+    AutoHolidays = true,
     Telemetry = true,
     ConfigurationSaving = {
         Enabled = true,
@@ -76,15 +79,33 @@ Each column stacks its controls independently. Use `Column = 2` on an element or
 | RightShift | Hide or reopen the window |
 | Ctrl + K | Search tabs and controls |
 | Escape | Close a dismissible overlay |
-| Drag the title | Move the window |
+| Ctrl + S | Save the active profile in the example |
+| Drag the title or the minimized button | Move the window or its compact handle |
 
-[See the settings layout without Quick Save](docs/home.png)
+Click the key in the header to rebind it, or open **Shortcuts** for all three actions.
 
 ## Inside the gallery
 
+![Text animations running in Roblox](docs/motion.png)
+
+**Animations** groups 76 interactive entries from the [Animate UI index](https://animate-ui.com/docs/primitives) and eight [backgrounds](https://animate-ui.com/docs/backgrounds). Try the controls in place or click a caption to expand one. Background captions apply the selected pattern. The [motion guide](docs/effects.md) lists the controls and the differences between browser and Roblox rendering.
+
+| Tab | What to try |
+| --- | --- |
+| [Appearance](docs/appearance.md) | Move the tabs, switch fonts and cursors, or preview a holiday |
+| [Profiles](docs/profiles.md) | Save a layout, import JSON and edit shortcuts |
+| [Tools](docs/extra-controls.md) | Compare images, arrange a list, record UI events and check color contrast |
+| [Music](docs/music.md) | Search Roblox audio, import URLs, organize playlists and mark favorites |
+
+![Roblox audio catalog results for Piano](docs/music.png)
+
+Roblox audio plays through Sound. YouTube plays in a browser. The optional [local companion](tools/music.py) connects the in-game controls to the browser player. Searching YouTube inside the panel requires a YouTube Data API key.
+
+## Core components
+
 ![Two columns of working inputs, switches and sliders in the Roblox client](docs/gallery.png)
 
-The demo includes an icon catalog, searchable selection, five slider styles, dialogs, a live key form and a virtualized table. The screenshots are captures from Roblox. Frame timings in them belong to that session.
+The screenshots were captured in Roblox. Frame times reflect the session shown.
 
 ## Customize one control
 
@@ -109,7 +130,7 @@ Use `UI:SetMotion(false, 0.85)` for faster feedback or `UI:SetMotion(true)` to d
 
 ## Icons
 
-The library embeds the metadata for five packs from [Footagesus/Icons](https://github.com/Footagesus/Icons/tree/46d30c19ba7bc601d6ec794a48dc3a89568b1eec). Use `gravity:keyboard`, `geist:sparkles`, `solar:home-linear`, `craft:zoom-out-stroke` or `sfsymbols:HouseFill`. Roblox loads the image assets when used. Asset availability and the terms of each icon set still apply. The catalog license is in [THIRD_PARTY.txt](THIRD_PARTY.txt).
+The library embeds 16,558 icon entries across five packs from [Footagesus/Icons](https://github.com/Footagesus/Icons/tree/46d30c19ba7bc601d6ec794a48dc3a89568b1eec). Use `gravity:keyboard`, `geist:sparkles`, `solar:home-linear`, `craft:zoom-out-stroke` or `sfsymbols:HouseFill`. Roblox loads the image assets when used. Asset availability and the terms of each icon set still apply. The catalog license is in [THIRD_PARTY.txt](THIRD_PARTY.txt).
 
 ```lua
 local names = UI.Icons.List("gravity", "folder")
@@ -120,3 +141,7 @@ end })
 ```
 
 For your own artwork, pass an asset ID or an `rbxassetid://` string as the value in `AddIcons`. A sprite can supply `Image`, `ImageRectSize` and `ImageRectOffset`.
+
+## Host support
+
+`UI:Capabilities()` reports optional features. Profiles use `writefile`, `readfile`, `isfile`, `isfolder` and `makefolder`. Copy uses `setclipboard`, `toclipboard` or `clipboard.set`. The raw example uses `game:HttpGet` and `loadstring`. An optional `request` callback handles online translation, GitHub star counts and the local YouTube companion. Screen sampling depends on CaptureService and EditableImage. No clipboard read or game traffic interception is required.
