@@ -1,6 +1,6 @@
 # Tools and additional controls
 
-The **Tools** tab demonstrates ten interactive tools and fifteen additional controls identified while comparing [lazy-sunset](https://github.com/JustASocial/lazy-sunset/blob/main/main.lua). Use the same constructors on tabs, columns and sections or mount one directly with `UI:Create("Stat", parent, options)`.
+**Design tools**, **UI event log**, **Measurements**, **Time and date**, **Editing**, **Media** and **Quick actions** cover ten interactive tools and fifteen additional controls identified while comparing [lazy-sunset](https://github.com/JustASocial/lazy-sunset/blob/main/main.lua). Use the same constructors on tabs, columns and sections or mount one directly with `UI:Create("Stat", parent, options)`.
 
 ## Ten tools
 

@@ -500,162 +500,6 @@ modules["Components.AnimatedText"] = function()
     end
     return AnimatedText
 end
-modules["Components.AnimationGallery"] = function()
-    --!optimize 2
-    local C = getModule("Core.Control")
-    local UI = C.UI
-    local Library = getModule("Core.PrimitiveCatalog")
-    local Primitive = getModule("Components.Primitive")
-    local Segments = getModule("Components.SegmentedControl")
-    local px, d = UI.px, UI.d
-    local Gallery = {}
-    function Gallery.new(parent, options)
-        local o = options or {}
-        local c = C.new(parent, o, "AnimationGallery", 400, "Texts")
-        local root, m, u = c.Root, c.m, c.u
-        local groups = o.Groups
-            or { "Texts", "Numbers", "Buttons", "Effects", "Animate UI", "Components", "Backgrounds" }
-        local bar = u.box(root, "Surface", nil, d(1, 0, 0, 44))
-        bar.ZIndex = 7
-        bar.Active = true
-        local view = root:FindFirstAncestorWhichIsA("ScrollingFrame")
-        local function pin()
-            if not view then return end
-            local y = (view.AbsolutePosition.Y - root.AbsolutePosition.Y + 2) / UI.scale(root)
-            bar.Position = px(0, math.round(math.clamp(y, 0, math.max(0, root.Size.Y.Offset - bar.Size.Y.Offset))))
-        end
-        if view and o.Sticky ~= false then
-            m:Connect(view:GetPropertyChangedSignal("CanvasPosition"), pin)
-            m:Connect(root:GetPropertyChangedSignal("AbsolutePosition"), pin)
-        end
-        local band = m:Give(Segments.new(bar, {
-            Items = groups,
-            TextSize = 14,
-            Size = d(1, 0, 0, 36),
-            Value = c.value,
-            Callback = function(name)
-                c:Change(name)
-            end,
-        }))
-        local width, tiles, selected = 0, {}, nil
-        local function layout()
-            local w = math.floor(root.AbsoluteSize.X / UI.scale(root) + 0.5)
-            if w <= 0 or width == w then return end
-            width = w
-            local n = if w >= 610 then 3 elseif w >= 398 then 2 else 1
-            local gap = if n == 3 then 12 else 10
-            local cell = math.floor((w - gap * (n - 1)) / n)
-            local height = math.floor((cell - 10) * 0.75) + 40
-            local top = if w < 610 then 72 else 46
-            bar.Size = d(1, 0, 0, top - 2)
-            if w < 610 then
-                band.Root.Visible = false
-                c.narrow.Root.Visible = true
-            else
-                band.Root.Visible = true
-                c.narrow.Root.Visible = false
-            end
-            for i, tile in tiles do
-                tile.Position = px((i - 1) % n * (cell + gap), top + math.floor((i - 1) / n) * (height + gap))
-                tile.Size = px(cell, height)
-            end
-            root.Size = d(1, 0, 0, top + math.ceil(#tiles / n) * (height + gap) - gap + 6)
-        end
-        c.narrow = m:Give(getModule("Components.Dropdown").new(bar, {
-            Title = "Category",
-            Values = groups,
-            Value = c.value,
-            Searchable = false,
-            Callback = function(v)
-                c:Change(v)
-            end,
-        }))
-        c.narrow.Root.Visible = false
-        m:Connect(root:GetPropertyChangedSignal("AbsoluteSize"), layout)
-        local function config(name)
-            local cfg = table.clone((o.Options or {})[name] or {})
-            cfg.Primitive = name
-            cfg.Size = UI.full
-            cfg.Radius = 8
-            cfg.Window = o.Window
-            cfg.Repository = o.Repository
-            return cfg
-        end
-        local function inspect(target, name, category)
-            if category == "Backgrounds" and o.ApplyBackground then
-                o.ApplyBackground(name:gsub(" ", ""))
-                return
-            end
-            c:Show(target, { Kind = "dialog", Width = 474, Height = 406, Radius = 19 }, function(body, t, pop)
-                t.text(body, name, d(1, -80, 0, 28), px(18, 9), "Text", 18, true)
-                t.iconButton(body, "close", d(1, -43, 0, 8), 29, function()
-                    pop:Close()
-                end)
-                local view = t.box(body, nil, nil, d(1, -24, 1, -108), px(12, 46))
-                local p = pop.maid:Give(Primitive.new(view, config(name)))
-                if p.play then
-                    t.button(body, "Replay", "High", "Text", 11, px(115, 37), px(13, 356), function()
-                        p:Replay()
-                    end)
-                end
-                t.button(body, "Done", "Primary", "Ink", 11, px(104, 37), d(1, -117, 0, 356), function()
-                    pop:Close()
-                end)
-            end)
-        end
-        function c:Replay()
-            for _, item in self.Previews do
-                item:Replay()
-            end
-        end
-        local function paint(value)
-            if selected == value then return end
-            local names = assert(Library[value], "Unknown category")
-            local page = m:Give(C.Maid.new(), "page")
-            local a = UI.new(page, o)
-            selected = value
-            band:Set(value, true)
-            c.narrow:Set(value, true)
-            table.clear(tiles)
-            c.Previews = {}
-            for i, name in names do
-                local tile = page:Give(a.box(root, Color3.fromRGB(38, 38, 38), 13, px(0, 0)))
-                tile.Name = name
-                tiles[i] = tile
-                local target = a.box(tile, nil, nil, d(1, -10, 1, -40), px(5, 5))
-                local footer = a.box(tile, nil, 10, d(1, 0, 0, 35), d(0, 0, 1, -35), "TextButton")
-                local caption = a.text(footer, name, d(1, -45, 1, 0), px(13, 0), "White", 15, true)
-                caption.Font = Enum.Font.BuilderSansBold
-                local icon = a.icon(footer, "external", d(1, -27, 0.5, -7), 14, "Sub")
-                local move = C.Motion.value(page, 0, "highlight", function(x)
-                    icon.Position = d(1, -27 + math.round(x), 0.5, -7 - math.round(x))
-                end)
-                page:Connect(footer.MouseEnter, function()
-                    move(2)
-                end)
-                page:Connect(footer.MouseLeave, function()
-                    move(0)
-                end)
-                a.tap(footer, function()
-                    inspect(footer, name, value)
-                end)
-                local added = false
-                C.Motion.watch(page, tile, function()
-                    if added or page.dead or not C.Motion.visible(tile) then return end
-                    added = true
-                    local item = page:Give(Primitive.new(target, config(name)))
-                    c.Previews[name] = item
-                end)
-            end
-            width = 0
-            layout()
-            local scroll = root:FindFirstAncestorWhichIsA("ScrollingFrame")
-            if scroll then scroll.CanvasPosition = Vector2.zero end
-        end
-        return c:Ready(paint)
-    end
-    return Gallery
-end
 modules["Components.Avatar"] = function()
     --!optimize 2
     local C = getModule("Core.Control")
@@ -817,56 +661,105 @@ modules["Components.Background"] = function()
         return p
     end
     local renderers = {}
+    -- A shared alpha mask keeps soft lights smooth even when the window is enlarged.
+    local function radial(s)
+        local ok, result = pcall(function()
+            local n = 128
+            local image = game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(n, n) })
+            if not image then return nil end
+            s.u.maid:Give(image)
+            local pixels = buffer.create(n * n * 4)
+            for y = 0, n - 1 do
+                for x = 0, n - 1 do
+                    local r = ((x + 0.5) / 64 - 1) ^ 2 + ((y + 0.5) / 64 - 1) ^ 2
+                    local alpha = math.max(0, 1 - r) ^ 3
+                    buffer.writeu32(pixels, 4 * (x + y * n), 16777215 + math.round(255 * alpha) * 16777216)
+                end
+            end
+            image:WritePixelsBuffer(Vector2.zero, image.Size, pixels)
+            return Content.fromObject(image)
+        end)
+        if ok then return result end
+    end
+    local function light(s, mask, color, opacity, size)
+        local frame = UI.centered(s.u.box(s.host, nil, nil, UDim2.fromScale(size, size)))
+        UI.create(
+            "UIAspectRatioConstraint",
+            frame,
+            { AspectRatio = 1, AspectType = Enum.AspectType.ScaleWithParentSize, DominantAxis = Enum.DominantAxis.Width }
+        )
+        if mask then
+            UI.create(
+                "ImageLabel",
+                frame,
+                {
+                    Size = UI.full,
+                    BackgroundTransparency = 1,
+                    ImageContent = mask,
+                    ImageColor3 = color,
+                    ImageTransparency = 1 - opacity,
+                }
+            )
+        else
+            local wash = s.u.box(frame, color, 999)
+            wash.BackgroundTransparency = 1 - opacity
+            UI.create(
+                "UIGradient",
+                wash,
+                {
+                    Rotation = 35,
+                    Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 1),
+                        NumberSequenceKeypoint.new(0.5, 0.4),
+                        NumberSequenceKeypoint.new(1, 1),
+                    }),
+                }
+            )
+        end
+        return frame
+    end
     function renderers.Gradient(s)
         local field = s.u.box(s.host, "White", s.o.Radius or 0)
         field.BackgroundTransparency = 1 - s.opacity
         local gradient = UI.create("UIGradient", field, { Color = Effects.sequence(s.u, s.colors) })
+        local mask = radial(s)
+        local halo = light(s, mask, s.color(1), s.opacity * 0.44, 1.3)
         return function(t)
-            local phase = t * TAU / 15
-            gradient.Rotation = 20 + 55 * sin(phase)
-            gradient.Offset = Vector2.new(0.27 * cos(phase), 0.32 * sin(phase))
+            local phase = t * TAU / 22
+            gradient.Rotation = 28 + 38 * sin(phase)
+            gradient.Offset = Vector2.new(0.18 * cos(phase), 0.15 * sin(phase))
+            halo.Position = UDim2.fromScale(0.5 + 0.47 * sin(phase), 0.5 + 0.45 * cos(phase))
         end
     end
     function renderers.Bubble(s)
+        local mask = radial(s)
         local discs = {}
-        local periods = { 30, 20, 40, 40, 20, 20 }
-        for i = 1, 6 do
-            local disc = s.u.box(s.host, nil, nil, UDim2.fromScale(0.8, 1))
-            disc.AnchorPoint = UI.center
-            UI.create("UIAspectRatioConstraint", disc, {
-                AspectRatio = 1,
-                AspectType = Enum.AspectType.ScaleWithParentSize,
-                DominantAxis = Enum.DominantAxis.Width,
-            })
-            local color = s.color(i)
-            -- Concentric translucent bands approximate the registry's radial gradients.
-            for j = 1, 10 do
-                local r = 1 - (j - 1) / 11
-                local glow = UI.centered(s.u.box(disc, color, 999, UDim2.fromScale(r, r)))
-                glow.BackgroundTransparency = 1 - s.opacity * 0.13 * sin(j * math.pi / 12)
-            end
-            discs[i] = disc
+        for i = 1, 5 do
+            discs[i] = light(
+                s,
+                mask,
+                s.color(i),
+                s.opacity * (if i == 5 then 0.32 else 0.56),
+                if i == 5 then 0.63 else 0.99
+            )
         end
         return function(t)
             for i, disc in discs do
-                local a = t * TAU / periods[i] + i * 2.39
-                if i == 6 then
-                    disc.Position = UDim2.fromScale(s.p.x, s.p.y)
-                elseif i == 1 then
-                    disc.Position = UDim2.fromScale(0.5, 0.5 + 0.42 * cos(a))
-                else
-                    disc.Position = UDim2.fromScale(0.5 + 0.43 * cos(a), 0.5 + 0.39 * sin(a * 1.1))
-                end
+                local a = t * TAU / (22 + i * 4) + i * 2.39
+                disc.Position = if i == 5
+                    then UDim2.fromScale(s.p.x, s.p.y)
+                    else UDim2.fromScale(0.5 + 0.45 * cos(a), 0.5 + 0.46 * sin(a * 1.1))
             end
         end
     end
     local function stars(s)
         local stars = {}
         local gravity = s.kind == "GravityStars"
+        local haze = light(s, radial(s), s.color(1), 0.115 * s.opacity, 1.18)
         local rng = s.rng
         for i = 1, s.count do
             local z = (i - 1) % 3 + 1
-            local r = (s.o.StarSize or 1.6) * (1 + 0.45 * (z - 1))
+            local r = (s.o.StarSize or 1.28) * (1 + 0.45 * (z - 1))
             local dot = s.u.box(s.host, s.color(i), "Pill", px(r, r))
             local a = rng:NextNumber(0, TAU)
             local speed = 0.3 * rng:NextNumber(0.5, 1) * 60
@@ -878,13 +771,15 @@ modules["Components.Background"] = function()
                 phase = a,
                 vx = cos(a) * speed,
                 vy = sin(a) * speed,
-                opacity = rng:NextNumber(0.42, 1),
+                opacity = rng:NextNumber(0.52, 1),
                 weight = rng:NextNumber(0.5, 1),
             }
         end
         return function(t, dt)
             local p = s.p
             local w, h = p.w, p.h
+            haze.Position =
+                UDim2.fromScale(0.5 + 0.27 * cos(0.13 * t) + 0.18 * (p.x - 0.5), 0.5 + 0.4 * sin(0.13 * t))
             dt = math.min(0.064, dt)
             for _, particle in stars do
                 local x, y = particle.x, particle.y
@@ -920,14 +815,14 @@ modules["Components.Background"] = function()
         local count = math.clamp(math.floor(s.count * 0.35), 8, 22)
         local rings, particles = {}, {}
         local points = {}
-        for i = 1, 30 do
-            local a = i * TAU / 30
+        for i = 1, 64 do
+            local a = i * TAU / 64
             points[i] = point(0.5 + 0.49 * cos(a), 0.5 + 0.49 * sin(a))
         end
         for i = 1, count do
             local frame = s.u.box(s.host, nil, nil)
             frame.AnchorPoint = UI.center
-            local ring = path(frame, s.color(i), 1.4, true)
+            local ring = path(frame, s.u.get("Surface"), 1, true)
             ring:SetControlPoints(points)
             rings[i] = { frame = frame, ring = ring }
         end
@@ -942,9 +837,9 @@ modules["Components.Background"] = function()
             for i, ring in rings do
                 local q = (i / count + turn) % 1
                 local f = (2 ^ (q * 6) - 1) / 63
-                ring.frame.Position = UDim2.fromScale(0.5, 0.45 + 0.5 * f)
-                ring.frame.Size = UDim2.fromScale(0.055 + f * 1.43, 0.10 + 0.88 * f)
-                ring.ring.Transparency = 1 - s.opacity * 0.9 * sin(math.pi * q)
+                ring.frame.Position = UDim2.fromScale(0.5, 0.37 + 0.29 * f)
+                ring.frame.Size = UDim2.fromScale(0.055 + f * 1.43, 0.09 + 1.35 * f)
+                ring.ring.Color3 = s.u.get("Surface"):Lerp(s.color(i), s.opacity * 0.52 * sin(math.pi * q))
             end
             for _, v in particles do
                 local q = (v.y + t * v.speed * 0.14) % 1
@@ -955,7 +850,7 @@ modules["Components.Background"] = function()
         end
     end
     local function grid(s, hex)
-        local count = if hex then math.clamp(s.count, 8, 90) else math.clamp(s.count * 3, 28, 180)
+        local count = if hex then math.clamp(s.count, 8, 160) else math.clamp(s.count * 3, 28, 336)
         local marks = {}
         local characters = s.o.Characters or "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         local chars = {}
@@ -973,7 +868,7 @@ modules["Components.Background"] = function()
             box.AnchorPoint = UI.center
             local item
             if hex then
-                item = path(box, s.color(i), 1.1, true)
+                item = path(box, s.u.get("Surface"), 1, true)
                 item:SetControlPoints(vertices)
             else
                 item = s.u.label(box, chars[s.rng:NextInteger(1, #chars)], s.color(i), s.o.FontSize or 12, true)
@@ -1013,9 +908,13 @@ modules["Components.Background"] = function()
                 end
                 local strength = math.min(1, 0.15 + 0.05 * sin(mark.phase + t) + 0.38 * light + glow + pulse)
                 if hex then
-                    mark.item.Transparency = 1 - s.opacity * strength
+                    mark.item.Color3 = s.u.get("Surface"):Lerp(s.color(1), s.opacity * strength * 0.62)
                 else
-                    mark.item.TextTransparency = 1 - s.opacity * strength
+                    mark.item.TextTransparency = 1 - s.opacity * math.min(0.82, strength + 0.13)
+                    if pulse > 0.65 and not mark.active then
+                        mark.item.Text = chars[s.rng:NextInteger(1, #chars)]
+                    end
+                    mark.active = pulse > 0.65
                 end
             end
         end
@@ -1027,13 +926,14 @@ modules["Components.Background"] = function()
         return grid(s, false)
     end
     function renderers.Topography(s)
-        local count = math.clamp(math.floor(s.count / 3), 6, 20)
+        local count = math.clamp(math.floor(s.count / 3), 6, 29)
         local lines = {}
         for i = 1, count do
             local major = i % 4 == 0
-            local curve = path(s.host, s.color(i), if major then 1.5 else 1)
-            curve.Transparency = 1 - s.opacity * (if major then 0.84 else 0.44)
-            lines[i] = { curve = curve, points = table.create(19) }
+            local curve =
+                path(s.host, s.u.get("Surface"):Lerp(s.color(1), s.opacity * (if major then 0.5 else 0.28)), 1)
+            curve.Transparency = 0
+            lines[i] = { curve = curve, points = table.create(65) }
         end
         return function(t)
             local p = s.p
@@ -1041,8 +941,8 @@ modules["Components.Background"] = function()
             local radius = Effects.ripple(p.wave / 1.8) * math.max(w, h)
             for i, line in lines do
                 local base = (i - 1) / (count - 1)
-                for k = 1, 19 do
-                    local x = (k - 1) / 18
+                for k = 1, 65 do
+                    local x = (k - 1) / 64
                     local dx = (p.x - x) * w
                     local dy = (p.y - base) * h
                     local r = math.sqrt(dx * dx + dy * dy)
@@ -1054,7 +954,7 @@ modules["Components.Background"] = function()
                     end
                     local terrain = math.noise(x * w / 280, base * 0.67, t * 0.09) * 0.37
                         + 0.08 * sin(x * 5 + base * 2 + t * 0.38)
-                    local y = base + 0.05 + terrain - lift * 0.18 + wave * 0.09
+                    local y = base * 1.32 - 0.16 + terrain * 0.84 - lift * 0.18 + wave * 0.09
                     line.points[k] = point(x, y)
                 end
                 line.curve:SetControlPoints(line.points)
@@ -1077,8 +977,8 @@ modules["Components.Background"] = function()
             local colors = o.Colors
                 or (
                     if kind == "Gradient"
-                        then { "Tonal", "High", "Tonal", "Primary" }
-                        else { "Primary", "Mint", "Tonal", "Text" }
+                        then { "Primary", "Tonal", "Surface", "Tonal", "Mint" }
+                        else { "Primary", "Mint", "Primary", "Text" }
                 )
             if #colors == 0 then colors = { "Primary" } end
             local p = pointer(scope, host, o, kind)
@@ -2824,6 +2724,27 @@ modules["Components.Dropdown"] = function()
                     local badge = e.Badge or e.Desc or (e.Locked and "VIP")
                     s.badge.Visible = badge ~= nil and badge ~= false
                     s.caption.Text = badge or ""
+                    if e.Swatches and not s.dots then
+                        s.dots = {}
+                        for j = 1, 3 do
+                            local dot = UI.create(
+                                "Frame",
+                                s.badge,
+                                { Size = px(14, 14), Position = px(8 + (j - 1) * 21, 3), BorderSizePixel = 0 }
+                            )
+                            UI.create("UICorner", dot, { CornerRadius = UDim.new(0.5, 0) })
+                            s.dots[j] = dot
+                        end
+                    end
+                    for j, dot in s.dots or {} do
+                        dot.Visible = e.Swatches ~= nil
+                        if dot.Visible then dot.BackgroundColor3 = e.Swatches[j] end
+                    end
+                    if e.Swatches then
+                        badge = true
+                        s.badge.Visible = true
+                        s.caption.Text = ""
+                    end
                     s.badge.Position = d(1, -right - 72, 0.5, -11)
                     s.title.Position = px(x, 0)
                     s.title.Size = d(1, -x - right - (if badge then 78 else 0), 1, 0)
@@ -4077,7 +3998,6 @@ modules["Components.MusicPlayer"] = function()
         local current, playing, pending = nil, false, false
         local queueIndex, elapsed, length = 0, 0, 0
         local loadToken = 0
-        local bridge = o.Companion == true and type(o.Request) == "function"
         local sound = m:Give(Instance.new("Sound"))
         sound.Name = "PolymorphMusic"
         sound.Volume = data.volume
@@ -4089,13 +4009,13 @@ modules["Components.MusicPlayer"] = function()
             c:Lists()
         end)
         local tabs = u.box(frame, "Surface", 14, d(1, 0, 0, 35), px(0, 39))
-        local indicator = u.box(tabs, "Tonal", 11, d(0.25, -6, 1, -6), px(3, 3))
+        local indicator = u.box(tabs, "Tonal", 11, d(1 / 3, -6, 1, -6), px(3, 3))
         local move = C.Motion.value(m, 0, "selection", function(x)
             indicator.Position = d(x, 3, 0, 3)
         end)
-        local modes = { "Roblox", "YouTube", "Playlist", "Liked" }
+        local modes = { "Roblox", "Playlist", "Liked" }
         for i, name in modes do
-            u.button(tabs, name, nil, "Text", 11, d(0.25, 0, 1, 0), d((i - 1) / 4, 0, 0, 0), function()
+            u.button(tabs, name, nil, "Text", 11, d(1 / 3, 0, 1, 0), d((i - 1) / 3, 0, 0, 0), function()
                 chooseView(name)
             end)
         end
@@ -4107,53 +4027,10 @@ modules["Components.MusicPlayer"] = function()
             c:Search(input.Text)
         end)
         local note = u.text(frame, "", d(1, -2, 0, 22), px(1, 126), "Sub", 13)
-        local connect, connectLabel
-        connect, connectLabel = u.button(
-            frame,
-            "Connect",
-            "High",
-            "Primary",
-            11,
-            px(100, 24),
-            d(1, -100, 0, 124),
-            function()
-                if bridge then
-                    if current and current.source == "YouTube" then pause() end
-                    bridge = false
-                    connectLabel.Text = "Connect"
-                    note.Text = "Companion off"
-                    return
-                end
-                c:Show(c.Root, { Kind = "dialog", Width = 388, Height = 174 }, function(bodyHost, t, pop)
-                    t.text(bodyHost, "Connect YouTube", d(1, -32, 0, 30), px(16, 12), "Text", 17, true)
-                    local desc = t.text(
-                        bodyHost,
-                        "Start tools/music.py on this computer. Searches and playback controls will go to 127.0.0.1:8765.",
-                        d(1, -32, 0, 60),
-                        px(16, 46),
-                        "Sub",
-                        14
-                    )
-                    desc.TextWrapped = true
-                    t.button(bodyHost, "Cancel", "Card", "Text", 14, px(94, 35), d(1, -223, 1, -51), function()
-                        pop:Close()
-                    end)
-                    t.button(bodyHost, "Connect", "Primary", "Ink", 14, px(103, 35), d(1, -117, 1, -51), function()
-                        local state, err = Lib.command(o.Request, "status")
-                        if pop.closed or c.dead then return end
-                        if not state then
-                            desc.Text = err
-                            return
-                        end
-                        bridge = true
-                        connectLabel.Text = "Disconnect"
-                        note.Text = if state.search then "YouTube connected" else "Search copies a YouTube URL"
-                        pop:Close()
-                    end)
-                end)
-            end
-        )
         local viewport = u.box(frame, nil, nil, d(1, 0, 1, -273), px(0, 153), "ScrollingFrame")
+        viewport.ScrollBarThickness = 3
+        viewport.ScrollingDirection = Enum.ScrollingDirection.Y
+        u.bind(viewport, "ScrollBarImageColor3", "Muted")
         local suggestions = u.box(frame, nil, nil, d(1, 0, 1, -273), px(0, 153))
         local suggestTitle = u.label(suggestions, "Try a search", "Sub", 14)
         suggestTitle.Size = d(1, 0, 0, 22)
@@ -4197,8 +4074,7 @@ modules["Components.MusicPlayer"] = function()
         local vfill = u.box(vbase, "Primary", 999, d(0, 0, 1, 0))
         local thumb = u.box(vbase, "Primary", 999, px(11, 11))
         thumb.AnchorPoint = UI.center
-
-        -- Display recent Roblox loudness samples. YouTube audio never enters the game.
+        -- Recent loudness samples
         local meter = u.box(info, nil, nil, px(31, 20), px(13, 9))
         local levels = table.create(6, 0)
         local bars = {}
@@ -4229,7 +4105,6 @@ modules["Components.MusicPlayer"] = function()
         end
         layoutMeter()
         m:Connect(C.Motion.Changed, layoutMeter)
-
         local function drawTime()
             time.Text = if length > 0 then clock(elapsed) .. " / " .. clock(length) else ""
             progress.Size = d(if length > 0 then math.clamp(elapsed / length, 0, 1) else 0, 0, 1, 0)
@@ -4252,23 +4127,6 @@ modules["Components.MusicPlayer"] = function()
             encoded = value
             c:Change(value)
             return true
-        end
-        local function link(url)
-            if o.CopyText then
-                local ok, done = pcall(o.CopyText, url)
-                if ok and done ~= false then
-                    note.Text = "Copied · open the link in your browser"
-                    return
-                end
-            end
-            input.Text = url
-            note.Text = "Clipboard unavailable. The browser link is in the field."
-        end
-        local function command(op, value)
-            if not bridge then return nil end
-            local state, err = Lib.command(o.Request, op, value)
-            if not state and not c.dead then note.Text = err end
-            return state
         end
         local function rowAction(t, like)
             if not t or c.locked then return end
@@ -4330,28 +4188,18 @@ modules["Components.MusicPlayer"] = function()
         chooseView = function(name)
             queryToken += 1
             view = name
-            move(((table.find(modes, name) or 1) - 1) / 4)
-            connect.Visible = name == "YouTube" and type(o.Request) == "function"
-            connectLabel.Text = if bridge then "Disconnect" else "Connect"
-            note.Size = d(1, if connect.Visible then -108 else -2, 0, 22)
+            move(((table.find(modes, name) or 1) - 1) / 3)
             input.Text = ""
             find.Text = if name == "Playlist" or name == "Liked" then "Filter" else "Search"
-            input.PlaceholderText = if name == "Roblox"
-                then "Song, link or audio ID"
-                elseif name == "YouTube" then "Title or YouTube URL"
-                else "Filter saved tracks"
+            input.PlaceholderText = if name == "Roblox" then "Song, link or audio ID" else "Filter saved tracks"
             note.Text = if name == "Roblox"
                 then "Search Roblox audio or paste a track link"
-                elseif name == "YouTube" then (if bridge
-                    then "Use the browser player"
-                    else "Search copies a YouTube URL")
                 elseif name == "Playlist" then "Current playlist · " .. data.active
                 else "Your liked tracks"
             refresh(true)
             if name == "Playlist" and #rows == 0 then note.Text = "Use + on a track to add it here" end
             if name == "Liked" and #rows == 0 then note.Text = "Select Like on any track" end
         end
-
         function c:Lists()
             self:Show(lists.Parent, { Kind = "dialog", Width = 330, Height = 344 }, function(panel, a, pop)
                 a.text(panel, "Playlists", px(210, 24), px(16, 14), "Text", 17, true)
@@ -4396,15 +4244,14 @@ modules["Components.MusicPlayer"] = function()
                 end)
             end)
         end
-        function c:Import(text, provider)
-            local source, id = Lib.parse(text, provider or view)
-            if not source or self.locked then return nil, "Paste a YouTube URL or Roblox audio ID" end
+        function c:Import(text, fromSearch)
+            local source, id = Lib.parse(text)
+            if not source or self.locked then return nil, "Paste a Roblox audio URL or ID" end
+            queryToken += 1
+            local token = queryToken
             local t, err = Lib.resolve(source, id)
+            if token ~= queryToken or (fromSearch == true and input.Text ~= text) then return nil end
             if self.dead or not t then return nil, err end
-            if source == "YouTube" and bridge then
-                local info = command("title", id)
-                if info and info.title then t.name = Lib.track(source, id, info.title).name end
-            end
             Lib.toggle(data, t, false, true)
             if not save() then return nil, "Library full" end
             chooseView("Playlist")
@@ -4419,8 +4266,8 @@ modules["Components.MusicPlayer"] = function()
             if c.locked then return end
             local term = tostring(raw or ""):match("^%s*(.-)%s*$")
             input.Text = term
-            if Lib.parse(term, view) then
-                local _, err = self:Import(term)
+            if view == "Roblox" and Lib.parse(term) then
+                local _, err = self:Import(term, true)
                 if err and not c.dead then note.Text = err end
                 return
             end
@@ -4440,33 +4287,21 @@ modules["Components.MusicPlayer"] = function()
             local token = queryToken
             local items
             note.Text = "Searching..."
-            if view == "Roblox" then
-                local ok, found = pcall(Lib.searchRoblox, term)
-                if not ok then
-                    if not self.dead and token == queryToken then note.Text = "Roblox audio search unavailable" end
-                    return
-                end
-                items = found
-            else
-                local answer = if bridge then command("search", term) else nil
-                if self.dead or token ~= queryToken then return end
-                if not answer or not answer.items then
-                    link("https://www.youtube.com/results?search_query=" .. Http:UrlEncode(term))
-                    return
-                end
-                items = {}
-                for _, entry in ipairs(answer.items) do
-                    if Lib.parse(entry.id, "YouTube") == "YouTube" then
-                        table.insert(items, Lib.track("YouTube", entry.id, entry.name, entry.artist))
-                    end
-                end
+            local ok, found = pcall(Lib.searchRoblox, term)
+            if not ok then
+                if not self.dead and token == queryToken then note.Text = "Roblox audio search unavailable" end
+                return
             end
+            items = found
             if self.dead or token ~= queryToken then return end
+            if input.Text ~= term then
+                note.Text = "Press Search for new results"
+                return
+            end
             results[view] = items
             refresh(true)
             note.Text = if #rows == 0 then "No results" else #rows .. " results · + adds to " .. data.active
         end
-
         local function setPlaying(on)
             pending = false
             playing = on
@@ -4475,15 +4310,13 @@ modules["Components.MusicPlayer"] = function()
         end
         pause = function()
             if not current or pending then return end
-            if current.source == "Roblox" then
-                sound:Pause()
-            elseif not command("pause") then
-                return
+            sound:Pause()
+            if not c.dead then
+                setPlaying(false)
+                note.Text = "Paused"
             end
-            if not c.dead then setPlaying(false) end
         end
         local function stop()
-            local prior = current
             loadToken += 1
             current = nil
             playing = false
@@ -4493,7 +4326,6 @@ modules["Components.MusicPlayer"] = function()
             m:Remove("loaded")
             m:Remove("timeout")
             m:Remove("clock")
-            if prior and prior.source == "YouTube" and bridge then command("stop", prior.id) end
             elapsed = 0
             length = 0
             now.Text = "Nothing playing"
@@ -4503,37 +4335,12 @@ modules["Components.MusicPlayer"] = function()
             m:Give(
                 task.defer(function()
                     while token == loadToken and not c.dead and current do
-                        if current.source == "YouTube" then
-                            local result = command("status")
-                            if c.dead or token ~= loadToken then return end
-                            if not result then
-                                setPlaying(false)
-                                return
-                            end
-                            if result.id == current.id then
-                                if result.state == "ended" then
-                                    setPlaying(false)
-                                    c:Skip(1, true)
-                                    return
-                                end
-                                elapsed = tonumber(result.position) or 0
-                                length = tonumber(result.duration) or 0
-                                if result.state == "error" then
-                                    note.Text = "Embedding unavailable · open on YouTube"
-                                    setPlaying(false)
-                                    return
-                                end
-                                if result.state == "blocked" then note.Text = "Press Play in the browser" end
-                                setPlaying(result.state == "playing")
-                            end
-                        elseif C.Motion.visible(frame) and not pending then
+                        if C.Motion.visible(frame) and not pending then
                             elapsed = sound.TimePosition
                             length = sound.TimeLength
                             drawTime()
                         end
-                        task.wait(
-                            if current and current.source == "YouTube" then 1 elseif playing then 0.24 else 1
-                        )
+                        task.wait(if playing then 0.24 else 1)
                     end
                 end),
                 "clock"
@@ -4541,16 +4348,9 @@ modules["Components.MusicPlayer"] = function()
         end
         play = function(t, resume)
             if not t or c.dead or c.locked then return end
-            if t.source == "YouTube" and not bridge then
-                link("https://www.youtube.com/watch?v=" .. t.id)
-                return
-            end
             if resume and current == t and length > 0 then
-                if t.source == "Roblox" then
-                    sound:Resume()
-                elseif not command("resume") then
-                    return
-                end
+                sound:Resume()
+                note.Text = "Playing Roblox audio"
                 setPlaying(true)
                 return
             end
@@ -4562,43 +4362,37 @@ modules["Components.MusicPlayer"] = function()
             now.Text = t.name
             note.Text = "Loading " .. t.source
             drawTime()
-            if t.source == "Roblox" then
-                local function loaded()
-                    if c.dead or loadToken ~= token or not pending then return end
-                    m:Remove("loaded")
-                    m:Remove("timeout")
-                    length = sound.TimeLength
-                    sound:Play()
-                    setPlaying(true)
-                    note.Text = "Playing Roblox audio"
-                    pulse(token)
-                end
-                sound.SoundId = "rbxassetid://" .. t.id
-                m:Connect(sound.Loaded, loaded, "loaded")
-                m:Give(
-                    task.delay(12, function()
-                        if token == loadToken and pending then
-                            stop()
-                            note.Text = "Audio unavailable · check asset access"
-                        end
-                    end),
-                    "timeout"
-                )
-                if sound.IsLoaded then loaded() end
-            else
-                local state = command("play", { id = t.id, volume = data.volume })
-                if c.dead or token ~= loadToken then return end
-                if not state then
-                    setPlaying(false)
-                    link("https://www.youtube.com/watch?v=" .. t.id)
-                    return
-                end
-                note.Text = "YouTube · check the browser player"
-                setPlaying(false)
+            local function loaded()
+                if c.dead or loadToken ~= token or not pending then return end
+                m:Remove("loaded")
+                m:Remove("timeout")
+                length = sound.TimeLength
+                sound:Play()
+                setPlaying(true)
+                note.Text = "Playing Roblox audio"
                 pulse(token)
             end
+            sound.SoundId = "rbxassetid://" .. t.id
+            m:Connect(sound.Loaded, function()
+                if sound.IsLoaded then loaded() end
+            end, "loaded")
+            m:Give(
+                task.delay(12, function()
+                    if token == loadToken and pending then
+                        stop()
+                        note.Text = "Audio unavailable · check asset access"
+                    end
+                end),
+                "timeout"
+            )
+            if sound.IsLoaded then loaded() end
         end
         function c:Play(i)
+            if not i and current and not pending then
+                if not playing then play(current, true) end
+                return
+            end
+            i = i or 1
             if not rows[i] then return end
             queued = table.clone(rows)
             queueIndex = i
@@ -4606,6 +4400,9 @@ modules["Components.MusicPlayer"] = function()
         end
         function c:Pause()
             pause()
+        end
+        function c:Resume()
+            if current and not pending and not playing then play(current, true) end
         end
         function c:Skip(delta, automatic)
             if #queued == 0 then
@@ -4623,31 +4420,17 @@ modules["Components.MusicPlayer"] = function()
         function c:Seek(seconds)
             if self.locked or pending or not current or length <= 0 then return end
             elapsed = math.clamp(seconds, 0, length)
-            if current.source == "Roblox" then
-                sound.TimePosition = elapsed
-            else
-                command("seek", elapsed)
-            end
+            sound.TimePosition = elapsed
             drawTime()
         end
         function c:SetVolume(v)
             if self.locked then return end
             data.volume = math.clamp(v, 0, 1)
             drawVolume()
-            if current and current.source == "YouTube" then command("volume", data.volume) end
             save()
         end
         UI.pointer(m, track, function(x)
-            if current and current.source == "Roblox" then
-                c:Seek(x * length)
-            else
-                c.seek = x
-            end
-        end, function()
-            if c.seek then
-                c:Seek(c.seek * length)
-                c.seek = nil
-            end
+            c:Seek(x * length)
         end)
         UI.pointer(m, volume, function(x)
             data.volume = x
@@ -4665,7 +4448,7 @@ modules["Components.MusicPlayer"] = function()
             if enter then c:Search(input.Text) end
         end)
         m:Connect(input:GetPropertyChangedSignal("Text"), function()
-            if Lib.parse(input.Text, view) then
+            if view == "Roblox" and Lib.parse(input.Text) then
                 find.Text = "Add"
             elseif view == "Playlist" or view == "Liked" then
                 find.Text = "Filter"
@@ -4674,15 +4457,14 @@ modules["Components.MusicPlayer"] = function()
                 find.Text = "Search"
             end
         end)
-        m:Give(function()
-            if bridge and current and current.source == "YouTube" then
-                task.spawn(Lib.command, o.Request, "stop", current.id)
-            end
-        end)
         chooseView("Roblox")
         return c:Ready(function(value)
             if encoded ~= value then
                 local parsed = Lib.decode(value)
+                stop()
+                table.clear(queued)
+                queueIndex = 0
+                queryToken += 1
                 encoded = value
                 data = parsed
             end
@@ -5134,16 +4916,52 @@ modules["Components.Primitive"] = function()
         local o = options or {}
         local name = o.Primitive or o.Name or o.Title
         local category = assert(byName[name], "Unknown primitive " .. tostring(name))
-        local c = C.new(parent, o, "Primitive", 190, false)
+        if category == "Backgrounds" and o.Window then return o.Window:SetBackground(name:gsub(" ", ""), o) end
+        local heights = {
+            ["GitHub Stars"] = 114,
+            ["GitHub Stars Button"] = 114,
+            ["Auto Height"] = 180,
+            Blur = 126,
+            Fade = 126,
+            Slide = 126,
+            Effect = 126,
+            Zoom = 126,
+            ["Image Zoom"] = 158,
+            Tilt = 180,
+            Click = 176,
+            ["Scroll Fade"] = 162,
+            ["Scroll Progress"] = 162,
+            Spring = 190,
+            Cursor = 155,
+            ["Motion Grid"] = 190,
+            ["Page Transition"] = 170,
+            ["Pinned List"] = 182,
+            ["Avatar Group"] = 86,
+            ["Bottom Navigation"] = 150,
+            Sidebar = 184,
+            Questionnaire = 165,
+            ["Radio Group"] = 140,
+            ["Toggle Group"] = 110,
+            Toggle = 110,
+            Tabs = 110,
+            Progress = 112,
+            Carousel = 140,
+            ["Code Block"] = 146,
+            Accordion = 190,
+            Collapsible = 190,
+        }
+        local standalone = category ~= "Texts" and category ~= "Numbers" and category ~= "Backgrounds"
+        local height = if standalone then heights[name] or 56 else 190
+        local c = C.new(parent, o, "Primitive", height, false)
         local m, u, root = c.m, c.u, c.Root
-        local box = u.box(root, o.Base or Color3.fromRGB(11, 11, 11), o.Radius or 9)
-        box.ClipsDescendants = true
+        local box = u.box(root, o.Base, o.Radius)
+        box.ClipsDescendants = not standalone
         local stage = UI.centered(u.box(box, nil, nil, px(254, 190)))
         local scale = UI.create("UIScale", stage, {})
         local function fit()
             if m.dead then return end
             local size = box.AbsoluteSize
-            scale.Scale = math.max(0.01, math.min(size.X / 254, size.Y / 190) / UI.scale(box))
+            scale.Scale = math.max(0.01, math.min(size.X / 254, size.Y / height, UI.scale(box)) / UI.scale(box))
         end
         m:Connect(box:GetPropertyChangedSignal("AbsoluteSize"), fit)
         fit()
@@ -5166,14 +4984,14 @@ modules["Components.Primitive"] = function()
             local b, t = u.button(
                 stage,
                 title,
-                if light then "White" else Color3.fromRGB(27, 27, 27),
-                if light then "Black" else "White",
+                if light then "Primary" else "High",
+                if light then "Ink" else "Text",
                 math.min(10, height / 3),
                 px(width, height),
                 nil,
                 fn
             )
-            if not light then u.stroke(b, "White").Transparency = 0.9 end
+
             ctx.place(b, x, y)
             return b, t
         end
@@ -6838,34 +6656,18 @@ modules["Core.AudioLibrary"] = function()
         if not utf8.len(text) then return "" end
         return text:sub(1, (utf8.offset(text, limit + 1) or #text + 1) - 1)
     end
-    local function videoId(s)
-        return type(s) == "string" and #s == 11 and s:match("^[%w_%-]+$") ~= nil
-    end
     local function assetId(s)
         return type(s) == "string" and #s <= 16 and s:match("^[1-9]%d*$") ~= nil
     end
-    function Library.parse(text, source)
+    function Library.parse(text)
         local value = trim(text)
         local roblox = value:match("^rbxassetid://(%d+)$")
         if roblox and assetId(roblox) then return "Roblox", roblox end
-        if source == "YouTube" and videoId(value) then return "YouTube", value end
         if assetId(value) then return "Roblox", value end
         local host, path = value:match("^https?://([^/]+)/(.+)$")
         if not host then return nil end
         host = host:lower():gsub("^www%.", "")
-        if
-            host == "youtu.be"
-            or host == "youtube.com"
-            or host == "m.youtube.com"
-            or host == "music.youtube.com"
-        then
-            local id = if host == "youtu.be"
-                then path:match("^([%w_%-]+)")
-                else path:match("[?&]v=([%w_%-]+)") or path:match("^shorts/([%w_%-]+)") or path:match(
-                    "^embed/([%w_%-]+)"
-                ) or path:match("^live/([%w_%-]+)")
-            if videoId(id) then return "YouTube", id end
-        elseif host == "roblox.com" or host == "create.roblox.com" or host == "assetdelivery.roblox.com" then
+        if host == "roblox.com" or host == "create.roblox.com" or host == "assetdelivery.roblox.com" then
             local id = path:match("^library/(%d+)")
                 or path:match("^catalog/(%d+)")
                 or path:match("^store/asset/(%d+)")
@@ -6876,10 +6678,7 @@ modules["Core.AudioLibrary"] = function()
     end
     function Library.track(source, id, name, artist)
         id = tostring(id)
-        assert(
-            (source == "YouTube" and videoId(id)) or (source == "Roblox" and assetId(id)),
-            "Invalid audio identifier"
-        )
+        assert((source == "Roblox" and assetId(id)), "Invalid audio identifier")
         local clean = title(name, 92)
         return {
             source = source,
@@ -6914,6 +6713,7 @@ modules["Core.AudioLibrary"] = function()
         if table.find(result.lists, data.active) then result.active = data.active end
         local seen = {}
         for _, item in ipairs(data.items) do
+            if item.source ~= "Roblox" then continue end
             local track = Library.track(item.source, item.id, item.name, item.artist)
             local key = Library.key(track)
             track.liked = item.liked == true
@@ -6971,7 +6771,6 @@ modules["Core.AudioLibrary"] = function()
         return rows
     end
     function Library.resolve(source, id)
-        if source == "YouTube" then return Library.track(source, id) end
         local ok, info = pcall(function()
             return game:GetService("MarketplaceService"):GetProductInfoAsync(tonumber(id), Enum.InfoType.Asset)
         end)
@@ -6983,22 +6782,6 @@ modules["Core.AudioLibrary"] = function()
         end
         -- Search metadata can be private even for assets shared with this experience.
         return Library.track(source, id)
-    end
-    function Library.command(request, op, value)
-        if type(request) ~= "function" then return nil, "No local HTTP adapter" end
-        local http = game:GetService("HttpService")
-        local ok, body = pcall(function()
-            local result = request({
-                Url = "http://127.0.0.1:8765/api",
-                Method = "POST",
-                Headers = { ["Content-Type"] = "application/json", ["X-Polymorph"] = "1" },
-                Body = http:JSONEncode({ op = op, value = value }),
-            })
-            return http:JSONDecode(result.Body)
-        end)
-        if not ok or type(body) ~= "table" then return nil, "Start tools/music.py and open the player" end
-        if not body.ok then return nil, body.error or "Player unavailable" end
-        return body
     end
     return Library
 end
@@ -7577,7 +7360,10 @@ modules["Core.Builder"] = function()
     end
     function Handle:Mount()
         if self.dead or self.control then return self.control end
-        if self.parent then self.parent:Mount() end
+        if self.parent then
+            self.parent:Mount()
+            if not self.container and self.parent.control then self.parent.control:Open() end
+        end
         if self.control then return self.control end
         local container = self.container
         assert(container, "Missing component container")
@@ -7627,6 +7413,7 @@ modules["Core.Builder"] = function()
             "Collapse",
             "Toggle",
             "Pause",
+            "Resume",
             "Replay",
             "Play",
             "Listen",
@@ -7661,7 +7448,7 @@ modules["Core.Builder"] = function()
             opts.Max = opts.Range[2]
             opts.Step = opts.Increment
         end
-        if kind == "Primitive" or kind == "AnimationGallery" then opts.Window = w end
+        if kind == "Primitive" then opts.Window = w end
         opts.Style = Style.merge(w.options.Styles and w.options.Styles[kind], opts.Style)
         local h = setmetatable(
             { Kind = kind, Options = opts, tab = tab, m = w.m:Give(Maid.new()), parent = builder.parent, Title = opts.Title
@@ -7787,6 +7574,11 @@ modules["Core.Builder"] = function()
     for name in Catalog do
         Builder["Create" .. name] = Builder[name]
     end
+    function Builder:Background(options)
+        local opts = if type(options) == "table" then table.clone(options) else { Value = options }
+        return self.tab.window:SetBackground(opts.Value or opts.Effect or opts.Variant or "Gradient", opts)
+    end
+    Builder.CreateBackground = Builder.Background
     Builder.Table = Builder.Spreadsheet
     Builder.Checkbox = Builder.CardCheckbox
     Builder.ProgressBar = Builder.Progress
@@ -7901,6 +7693,14 @@ modules["Core.Builder"] = function()
             local panel = self.m:Give(
                 u.box(self.container, opts.Color or "Card", opts.Radius or 16, UI.d(1, 0, 0, opts.Height))
             )
+            if not opts.Color then
+                local w = self.tab.window
+                w.glass[panel] = true
+                if w.wall.Visible then panel.BackgroundTransparency = 0.22 end
+                self.m:Give(function()
+                    w.glass[panel] = nil
+                end)
+            end
             panel.LayoutOrder = self.Options.Order
             if opts.Outline then u.stroke(panel, opts.Outline) end
             self.Root = panel
@@ -7945,9 +7745,6 @@ modules["Core.Catalog"] = function()
     local Catalog = table.clone(getModule("Core.BaseCatalog"))
     Catalog.Primitive = function()
         return getModule("Components.Primitive")
-    end
-    Catalog.AnimationGallery = function()
-        return getModule("Components.AnimationGallery")
     end
     return Catalog
 end
@@ -8075,6 +7872,8 @@ modules["Core.ConfigManager"] = function()
             schema = 1,
             values = values,
             theme = Theme.current,
+            themeMode = self.window.ThemeName,
+            autoHolidays = self.window.AutoHolidays,
             tempo = Motion.tempo,
             reduced = Motion.reduced,
             layout = self.window.layout,
@@ -8107,13 +7906,30 @@ modules["Core.ConfigManager"] = function()
                         assert(type(v) == "string" or type(v) == "number", "Invalid list")
                     end
                 end
-                if h.Kind == "MusicPlayer" then getModule("Core.AudioLibrary").decode(entry.value) end
+                if h.Kind == "MusicPlayer" and entry.value ~= "[]" then
+                    entry.value = Http:JSONEncode(getModule("Core.AudioLibrary").decode(entry.value))
+                end
                 if entry.style then checkStyle(entry.style) end
                 if entry.transparency then
                     assert(type(entry.transparency) == "number" and h.Kind == "Colorpicker")
                 end
                 if h.Kind == "Keybind" and h.Options.Controller then keys[h.Options.Controller] = entry.value end
                 table.insert(pending, { h, entry })
+            end
+        end
+        if
+            doc.theme
+            and doc.theme.Name == "Workspace"
+            and doc.values.season
+            and doc.values.season.value == "Default"
+        then
+            local defaults = Theme.get("MD3Dark")
+            if
+                doc.theme.Primary ~= defaults.Primary
+                or doc.theme.Card ~= defaults.Card
+                or doc.theme.Tonal ~= defaults.Tonal
+            then
+                doc.values.season.value = "Custom"
             end
         end
         Bindings.replace(self.window, keys)
@@ -8124,8 +7940,19 @@ modules["Core.ConfigManager"] = function()
             for _, patch in th.Components or {} do
                 checkStyle(patch)
             end
-            Theme.register("Imported", th)
-            Theme.set("Imported")
+            local mode = doc.themeMode or th.Name
+            if type(doc.autoHolidays) == "boolean" then self.window.AutoHolidays = doc.autoHolidays end
+            if
+                mode == "Default"
+                or mode == "MD3Dark"
+                or table.find(Theme.Presets, mode)
+                or table.find(getModule("Core.Holidays").names, mode)
+            then
+                self.window:SetTheme(mode)
+            else
+                th.Name = if mode == th.Name then mode else "Imported"
+                self.window:SetTheme(th)
+            end
         end
         if doc.tempo then
             assert(type(doc.reduced) == "boolean")
@@ -8138,7 +7965,9 @@ modules["Core.ConfigManager"] = function()
             if item.transparency then h:SetTransparency(item.transparency, true) end
         end
         if doc.layout then self.window:SetLayout(doc.layout) end
-        if type(doc.sidebar) == "boolean" then self.window:Collapse(doc.sidebar) end
+        if type(doc.sidebar) == "boolean" then
+            self.window:Collapse(self.window.mobile or self.window.layout == "Top" or doc.sidebar)
+        end
         if doc.tab then self.window:SelectTab(doc.tab) end
         if doc.split then
             self.window:Split(doc.split, doc.ratio)
@@ -9247,6 +9076,10 @@ modules["Core.Holidays"] = function()
             Primary = hex(palette[1]),
             Tonal = hex(palette[2]),
             Ink = hex("191919"),
+            Mint = hex(palette[3]),
+            Surface = hex("191919"):Lerp(hex(palette[4]), 0.62),
+            Card = hex("1F1F1F"):Lerp(hex(palette[4]), 0.52),
+            High = hex("323232"):Lerp(hex(palette[2]), 0.4),
             Rail = hex(palette[4]),
             Line = hex(palette[2]):Lerp(hex(palette[1]), 0.17),
         })
@@ -9315,6 +9148,20 @@ modules["Core.Holidays"] = function()
             Interactable = false,
         }))
         local first, second = hex(palette[1]), hex(palette[3])
+        local animate = getModule("Core.Ornaments")(scope, layer, name, first, second, w.mobile)
+        if animate then
+            local t, delta = 0, 0
+            animate(0)
+            Motion.loop(scope, layer, function(dt)
+                delta += dt
+                if delta >= 1 / 30 then
+                    t += delta
+                    delta = 0
+                    animate(t)
+                end
+            end)
+            return
+        end
         local particles = {}
         local count = if name == "Christmas" then 17 elseif name == "SummerSolstice" then 5 else 10
         for i = 1, count do
@@ -9433,7 +9280,12 @@ modules["Core.Holidays"] = function()
 
     function Holidays.install(w)
         local options = w.options
-        w.ThemeName = if type(options.Theme) == "string" then options.Theme else "Default"
+        if type(options.Theme) == "table" then
+            local custom = options.Theme
+            options.Theme = custom.Name or "Custom"
+            Theme.register(options.Theme, custom)
+        end
+        w.ThemeName = options.Theme or "Default"
         w.AutoHolidays = options.AutoHolidays ~= false
         local function sync(theme)
             if w.EffectiveTheme == theme.Name then return end
@@ -9448,14 +9300,16 @@ modules["Core.Holidays"] = function()
                     then Holidays.resolve(date, options.HolidayDates) or "MD3Dark"
                     else "MD3Dark"
             end
-            if name ~= Theme.current.Name then
-                Theme.set(name)
-            else
-                sync(Theme.current)
-            end
+            Theme.set(name)
+            sync(Theme.current)
             return name
         end
         function w:SetTheme(name)
+            if type(name) == "table" then
+                local custom = name
+                name = custom.Name or "Custom"
+                Theme.register(name, custom)
+            end
             local previous = self.ThemeName
             self.ThemeName = name or "Default"
             local ok, result = pcall(self.RefreshHoliday, self)
@@ -9464,6 +9318,11 @@ modules["Core.Holidays"] = function()
                 error(result, 2)
             end
             return result
+        end
+        function w:SetHolidayDecorations(on)
+            if self.options.HolidayDecorations == on then return end
+            self.options.HolidayDecorations = on
+            decorate(self, self.EffectiveTheme)
         end
         function w:SetAutoHolidays(on)
             self.AutoHolidays = on == true
@@ -10134,6 +9993,7 @@ modules["Core.Navigation"] = function()
     local function mount(w)
         local u, m = w.u, w.m
         local band = u.box(w.main, "Rail", nil, d(1, 0, 0, 47), px(0, 61))
+        w.band = band
         band.ZIndex = 4
         local list = u.box(band, nil, nil, d(1, -90, 0, 42), px(41, 1), "ScrollingFrame")
         list.ScrollingDirection = Enum.ScrollingDirection.X
@@ -10173,7 +10033,7 @@ modules["Core.Navigation"] = function()
             else
                 local pos = (tab.index - 1) * 32 * UI.scale(self.nav)
                 local y = self.nav.CanvasPosition.Y
-                if pos < y or pos + 32 > y + self.nav.AbsoluteSize.Y then
+                if pos < y or pos + 32 * UI.scale(self.nav) > y + self.nav.AbsoluteSize.Y then
                     self.nav.CanvasPosition = Vector2.new(0, math.max(0, pos - 40))
                 end
             end
@@ -10255,6 +10115,207 @@ modules["Core.ObjectPool"] = function()
     end
     return Pool
 end
+modules["Core.Ornaments"] = function()
+    -- A small alpha mask per season, shared by every particle in the window.
+    local UI = getModule("Core.UI")
+    local sin, cos, abs, pi = math.sin, math.cos, math.abs, math.pi
+    local function shape(name, x, y)
+        local r = x * x + y * y
+        if r > 1 then return 0 end
+        local angle = math.atan2(y, x)
+        if name == "NewYear" then
+            local a = (angle + pi / 6) % (pi / 3) - pi / 6
+            local u, v = math.sqrt(r) * cos(a), abs(math.sqrt(r) * sin(a))
+            if v < 0.049 or u < 0.8 and v < 0.25 and abs(u - v - 0.44) < 0.059 or abs(u - 0.34) + v < 0.13 then
+                return 1
+            end
+        elseif name == "Valentine" then
+            local a, b = x * 1.35, -y * 1.35 + 0.08
+            if (a * a + b * b - 1) ^ 3 - a * a * b ^ 3 < 0 then
+                return if (x + 0.37) ^ 2 + (y + 0.34) ^ 2 < 0.014 then 0.36 else 1
+            end
+        elseif name == "StPatrick" then
+            if abs(x - 0.19 * y) < 0.046 and y > 0 then return 0.84 end
+            for i = 0, 2 do
+                local a = i * 2 * pi / 3
+                local u, v = x * cos(a) + y * sin(a), x * sin(a) - y * cos(a)
+                if (abs(u) - 0.13) ^ 2 + (v - 0.57) ^ 2 < 0.078 or v > 0 and v < 0.56 and abs(u) < v * 0.69 then
+                    return 1
+                end
+            end
+        elseif name == "Easter" then
+            if (x / (0.69 + 0.14 * y)) ^ 2 + y * y < 0.94 then
+                return if abs(y - 0.1 * cos(11 * x)) < 0.09 or abs(abs(y) - 0.46) < 0.066 then 0.24 else 1
+            end
+        elseif name == "EarthDay" then
+            if abs(y) < 0.53 * (1 - x * x) then
+                return if abs(y - 0.07 * sin(3 * x)) < 0.041 or x < 0.49 and abs((x - abs(y)) % 0.42 - 0.2) < 0.036
+                    then 0.22
+                    else 1
+            end
+        elseif name == "SummerSolstice" then
+            if r < 0.25 or r > 0.39 and r < 0.92 and cos(angle * 10) > 0.48 then return 1 end
+        elseif name == "Halloween" then
+            local u = abs(x)
+            if u < 0.15 and y > -0.21 and y < 0.49 - u or u < 0.18 and y < 0 and y > -0.14 - 2 * u then
+                return 1
+            end
+            if y > -0.5 + 0.49 * (1 - u) ^ 2 and y < 0.31 - 0.53 * u - 0.2 * abs(sin(u * 10)) then return 1 end
+        else
+            if abs(x) < 0.21 and y < -0.48 and y > -0.91 then return 0.9 end
+            if x * x + (y - 0.14) ^ 2 < 0.49 then
+                return if abs(y - 0.16) < 0.09 or (x + 0.27) ^ 2 + (y + 0.19) ^ 2 < 0.018 then 0.22 else 1
+            end
+        end
+        return 0
+    end
+    local function texture(scope, name)
+        local n = 56
+        local im = game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(n, n) })
+        if not im then return end
+        scope:Give(im)
+        local pixels = buffer.create(n * n * 4)
+        for y = 0, n - 1 do
+            for x = 0, n - 1 do
+                local opacity = shape(name, (x - 27.5) / 28, (y - 27.5) / 28)
+                buffer.writeu32(pixels, 4 * (x + y * n), 16777215 + math.round(opacity * 255) * 16777216)
+            end
+        end
+        im:WritePixelsBuffer(Vector2.zero, im.Size, pixels)
+        return Content.fromObject(im)
+    end
+    return function(scope, layer, name, first, second, mobile)
+        local ok, mask = pcall(texture, scope, name)
+        if not ok or not mask then return end
+        local px, d = UI.px, UI.d
+        local rng = Random.new(793)
+        local objects = {}
+        local count = if mobile then 12 else 18
+        local hanging = name == "Christmas"
+        local falling = name == "NewYear" or name == "EarthDay"
+        local night = name == "Halloween"
+        local function spark(parent, color, size)
+            local node = UI.create(
+                "Frame",
+                parent,
+                {
+                    AnchorPoint = UI.center,
+                    Size = px(size, size),
+                    BackgroundColor3 = color,
+                    BorderSizePixel = 0,
+                    Rotation = 45,
+                    Interactable = false,
+                }
+            )
+            UI.create("UICorner", node, { CornerRadius = UDim.new(0.35, 0) })
+            return node
+        end
+        for i = 1, count do
+            local side = i % 2
+            local sign = if side == 1 then -1 else 1
+            local phase = i * 2.39996
+            local home = (i - 0.5) / count
+            local size = rng:NextInteger(12, 21)
+            local tint = if i % 3 == 0 then second else first
+            local anchor =
+                UI.create("Frame", layer, { Size = px(0, 0), BackgroundTransparency = 1, Interactable = false })
+            local item = UI.create(
+                "ImageLabel",
+                anchor,
+                {
+                    AnchorPoint = UI.center,
+                    Size = px(size, size),
+                    BackgroundTransparency = 1,
+                    ImageContent = mask,
+                    ImageColor3 = tint,
+                    Interactable = false,
+                }
+            )
+            UI.create(
+                "UIGradient",
+                item,
+                { Rotation = 68, Color = ColorSequence.new(
+                    Color3.new(1, 1, 1),
+                    tint:Lerp(Color3.new(1, 1, 1), 0.43)
+                ) }
+            )
+            local trail = spark(anchor, if i % 3 == 0 then first else second, if i % 2 == 0 then 3 else 2)
+            local length = 3 + 6 * math.abs(sin(home * pi * 4))
+            if hanging then
+                UI.create(
+                    "Frame",
+                    anchor,
+                    {
+                        Size = px(1, length),
+                        Position = px(0, 0),
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = tint,
+                        BackgroundTransparency = 0.35,
+                    }
+                )
+            end
+            objects[i] = function(t)
+                local pulse = sin(t * 1.45 + phase)
+                local alpha = 0.17 + 0.1 * pulse
+                local rot = 18 * sin(t * 1.45 + phase)
+                if hanging then
+                    anchor.Position = d(0.05 + 0.9 * home, 0, 0, -1)
+                    item.Position = px(0, length + 2)
+                    item.Size = px(13, 13)
+                    rot *= 0.45
+                    anchor.Rotation = rot
+                elseif i % 3 == 0 or name == "SummerSolstice" or night then
+                    local edge = if i % 2 == 0 then 0 else 1
+                    local x = (home + t * (if night then 0.038 else 0.009)) % 1
+                    anchor.Position = d(0.04 + x * 0.92, 0, edge, sign * (2 + 3 * pulse))
+                    if night then item.Size = px(size + 3, math.round(size * (0.82 + 0.25 * sin(8 * t + i)))) end
+                    if name == "SummerSolstice" or name == "NewYear" then rot = phase * 30 + t * 21 end
+                    alpha += 0.78 * (1 - math.min(1, x * 12, (1 - x) * 12))
+                else
+                    local y = (
+                        (math.floor(i / 3) + side * 0.5) / (count / 3)
+                        + (if falling then 1 else -1) * t * 0.037
+                        + 0.014 * sin(t + phase)
+                    ) % 1
+                    local drift = 3.3 * sin(t * 0.9 + phase) + 1.4 * cos(t * 2 + phase)
+                    anchor.Position = d(side, sign * (2 + drift), 0.045 + 0.91 * y, 0)
+                    if falling then rot = sign * (phase * 40 + t * 23 + rot) end
+                    if name == "Easter" then
+                        rot *= 0.42
+                    end
+                    alpha += 0.78 * (1 - math.min(1, y * 10, (1 - y) * 10))
+                end
+                item.Rotation = rot
+                item.ImageTransparency = math.clamp(alpha, 0, 1)
+                trail.Position = px(
+                    5 * sin(phase + t),
+                    if hanging then length + 5 else (if falling then -1 else 1) * (15 + 4 * pulse)
+                )
+                trail.BackgroundTransparency = math.clamp(alpha + 0.33 + 0.25 * sin(t * 3 + phase), 0, 1)
+            end
+        end
+        for i = 1, if mobile then 16 else 32 do
+            local side = i % 2
+            local across = i % 4 < 2
+            local color = if i % 3 == 0 then first else second
+            local dot = spark(layer, color, if i % 5 == 0 then 3 else 2)
+            local home = rng:NextNumber()
+            local phase = i * 2.39996
+            local rate = rng:NextNumber(0.019, 0.046)
+            table.insert(objects, function(t)
+                local pos = 0.04 + 0.92 * ((home + rate * t) % 1)
+                local gap = (if side == 1 then -1 else 1) * (5 + 4 * sin(phase + t))
+                dot.Position = if across then d(pos, 0, side, gap) else d(side, gap, pos, 0)
+                dot.BackgroundTransparency = 0.63 + 0.33 * sin(phase + 2.35 * t)
+            end)
+        end
+        return function(t)
+            for _, run in objects do
+                run(t)
+            end
+        end
+    end
+end
 modules["Core.OverlayPortal"] = function()
     --!optimize 2
     local Maid = getModule("Core.Maid")
@@ -10315,9 +10376,16 @@ modules["Core.OverlayPortal"] = function()
             local bounds = layer.AbsoluteSize
             local w = math.min(opt.Width or math.max(240, anchor.AbsoluteSize.X), math.max(1, bounds.X - 20))
             local h = math.min(pop.height, math.max(1, bounds.Y - 20))
-            local fit = math.min(1, (bounds.X - 16) / (opt.MinWidth or 280), (bounds.Y - 16) / pop.height)
+            local fit = math.min(
+                if screen:GetAttribute("MobileScale")
+                    then math.clamp(screen:GetAttribute("MobileScale") * 1.25, 0.68, 0.94)
+                    else 1,
+                (bounds.X - 16) / (opt.MinWidth or 280),
+                (bounds.Y - 16) / pop.height
+            )
+            if opt.Width and opt.Width > w then fit = math.min(fit, (bounds.X - 16) / opt.Width) end
             if fit < 1 then
-                w = math.max(w, opt.MinWidth or 280)
+                w = math.max(w, opt.MinWidth or 280, opt.Width or 0)
                 h = pop.height
             end
             fit = math.max(0.01, math.min(fit, (bounds.X - 12) / w))
@@ -10554,7 +10622,7 @@ modules["Core.Panels"] = function()
             local top = if w.layout == "Top" then 119 else 74
             tab.pane.Position = d(start, if start == 0 then 14 else 10, 0, top)
             tab.pane.Size = d(width, if width == 1 then -26 else -23, 1, -top - 12)
-            local stack = width * w.main.AbsoluteSize.X / UI.scale(w.main) < 625
+            local stack = width * (w.Root.Size.X.Offset + w.main.Size.X.Offset) < 625
             if tab.stacked == stack then return end
             tab.stacked = stack
             local n = #tab.columns
@@ -10874,14 +10942,13 @@ modules["Core.PrimitiveActions"] = function()
         end, true)
         local sun = u.icon(b, "sun", px(10, 10), 21, "Black")
         local moon = u.icon(b, "moon", px(10, 10), 21, "Black")
-        local screen = ctx.stage.Parent
+
         local change = Motion.value(m, 0, "selection", function(t)
             t = math.clamp(t, 0, 1)
             moon.Visible = t < 0.5
             sun.Visible = not moon.Visible
             sun.Rotation = 180 * t - 180
             moon.Rotation = 180 * t
-            screen.BackgroundColor3 = Color3.fromRGB(11, 11, 11):Lerp(Color3.fromRGB(222, 224, 233), t)
         end)
         change(0, true)
         local on = false
@@ -11381,8 +11448,8 @@ modules["Core.PrimitiveControls"] = function()
         local groups = {
             View = { "Interface", "Colors" },
             Window = { "Profiles", "Shortcuts" },
-            Design = { "Appearance", "Animations" },
-            Library = { "Tools", "Music" },
+            Design = { "Appearance", "Typography" },
+            Library = { "Design tools", "Music" },
         }
         local function open(btn, items)
             ctx.popup(btn, "menu", 200, 16 + 36 * #items, function(body, t, pop)
@@ -11422,7 +11489,8 @@ modules["Core.PrimitiveControls"] = function()
             local function show()
                 open(anchor, o.Items or { "Interface", "Colors", "Profiles" })
             end
-            anchor = ctx.button(if name == "Context Menu" then "Right click" else "Open menu", 122, 38, 0, 0, show)
+            anchor =
+                ctx.button(if name == "Context Menu" then "Context menu" else "Open menu", 122, 38, 0, 0, show)
             ctx.m:Connect(anchor.MouseButton2Click, show)
         end
     end
@@ -11757,12 +11825,12 @@ modules["Core.PrimitiveEffects"] = function()
         local zoom = name == "Zoom" or name == "Effect"
         local blur = name == "Blur" or name == "Effect"
         for i, text in { "Design", "Build", "Ship" } do
-            local cell = ctx.place(u.box(ctx.stage, Color3.fromRGB(38, 38, 38), 9, px(64, 53)), (i - 2) * 72, -14)
-            local label = u.label(cell, text, "White", 12, true)
+            local cell = ctx.place(u.box(ctx.stage, "High", 9, px(64, 53)), (i - 2) * 72, -14)
+            local label = u.label(cell, text, "Text", 12, true)
             local halo = {}
             if blur then
                 for j = 1, 8 do
-                    halo[j] = u.label(cell, text, "White", 12, true)
+                    halo[j] = u.label(cell, text, "Text", 12, true)
                 end
             end
             local scale = UI.create("UIScale", cell, {})
@@ -12300,13 +12368,28 @@ modules["Core.ThemeRegistry"] = function()
     local Signal = getModule("Core.Signal")
     local themes: { [string]: any } = { MD3Dark = dark }
     local Registry = { Changed = Signal.new(), current = dark :: any }
+    function Registry.get(name: string)
+        return themes[name]
+    end
     function Registry.register(name: string, overrides: any)
+        assert(type(name) == "string" and name ~= "" and name ~= "Default", "Expected a theme name")
         local t: any = table.clone(dark)
         for k, v in overrides do
+            if typeof(t[k]) == "Color3" and type(v) == "string" and v:match("^#?%x%x%x%x%x%x$") then
+                v = Color3.fromHex(v)
+            end
+            if k == "Font" or k == "Medium" then
+                if type(v) == "string" then v = Enum.Font[v] end
+                assert(
+                    typeof(v) == "EnumItem" and v.EnumType == Enum.Font and v ~= Enum.Font.Unknown,
+                    "Invalid font"
+                )
+            end
             assert(typeof(t[k]) == typeof(v), "Unknown token or invalid type: " .. k)
             if k == "Radius" then
                 local radii: any = table.clone(dark.Radius)
                 for key, n in v do
+                    assert(type(n) == "number" and n >= 0 and n <= 999, "Invalid radius")
                     radii[key] = n
                 end
                 t[k] = table.freeze(radii)
@@ -12314,10 +12397,31 @@ modules["Core.ThemeRegistry"] = function()
                 t[k] = v
             end
         end
+        if overrides.Font and not overrides.Medium then t.Medium = t.Font end
         t.Name = name
         themes[name] = table.freeze(t)
         return themes[name]
     end
+    local presets = {}
+    for _, row in getModule("Themes.Palettes") do
+        local primary = Color3.fromHex(row[2])
+        local tonal = Color3.fromHex(row[3])
+        Registry.register(row[1], {
+            Primary = primary,
+            Tonal = tonal,
+            Mint = Color3.fromHex(row[4]),
+            Ink = Color3.fromHex("151515"),
+            Line = tonal:Lerp(dark.High, 0.52),
+            Rail = dark.Surface:Lerp(tonal, 0.14),
+            Sub = Color3.fromHex("A9A9A9"):Lerp(primary, 0.24),
+            Text = Color3.fromHex("F8F8F8"):Lerp(primary, 0.09),
+            Muted = Color3.fromHex("878787"):Lerp(primary, 0.18),
+            Amber = Color3.fromHex("FFD580"):Lerp(primary, 0.19),
+            Coral = Color3.fromHex("F49E9C"):Lerp(primary, 0.15),
+        })
+        table.insert(presets, row[1])
+    end
+    Registry.Presets = table.freeze(presets)
     local active = "MD3Dark"
     local font: Enum.Font? = nil
     function Registry.set(name: string)
@@ -12750,7 +12854,7 @@ modules["Core.Window"] = function()
         if not tab or self.dead then return end
         local prev = self.selected
         if prev == tab then
-            if self.layout == "Top" then self:Collapse(true) end
+            if self.mobile or self.layout == "Top" then self:Collapse(true) end
             return tab
         end
         if tab == self.secondary then
@@ -12827,6 +12931,8 @@ modules["Core.Window"] = function()
     function Window:Collapse(value)
         self.collapsed = value
         self.rail.Visible = not value
+        if self.scrim then self.scrim.Visible = not value and (self.mobile or self.layout == "Top") end
+        if self.refreshGlass then self.refreshGlass() end
         local width = if self.layout == "Top" or value or self.mobile then 0 else self.sideWidth
         self.main.Position = px(width, 0)
         self.main.Size = d(1, -width, 1, 0)
@@ -12875,17 +12981,37 @@ modules["Core.Window"] = function()
     end
     Window.Unload = Window.Destroy
     function Window:SetBackground(value, settings)
+        local opts = table.clone(settings or {})
+        local none = not value or value == "None"
+        local layer
+        self.wall.GroupTransparency = 1 - math.clamp(opts.Intensity or 1, 0.01, 1)
+        if not none then
+            opts.Title = nil
+            opts.Value = value
+            opts.Size = UI.full
+            opts.ZIndex = 0
+            opts.Transparent = true
+            opts.Opacity = opts.Opacity
+                or (
+                    { Bubble = 0.39, Gradient = 0.40, Hole = 0.4, Topography = 0.29, Glyph = 0.48, Hexagon = 0.46 }
+                )[value]
+                or 0.78
+            opts.Density = opts.Density
+                or (
+                    if value == "Glyph"
+                        then 92
+                        elseif value == "Hexagon" then 105
+                        elseif value == "Topography" then 86
+                        else 118
+                )
+            opts.FPS = opts.FPS or (if self.mobile then 20 else 30)
+            layer = Catalog.Background().new(self.wall, opts)
+        end
         self.m:Remove("background")
         self.Background = value or "None"
-        if not value or value == "None" then return end
-        local opts = table.clone(settings or {})
-        opts.Value = value
-        opts.Size = UI.full
-        opts.ZIndex = 0
-        opts.Transparent = true
-        opts.Opacity = opts.Opacity or 0.32
-        opts.Density = opts.Density or 35
-        return self.m:Give(Catalog.Background().new(self.Root, opts), "background")
+        self.wall.Visible = not none
+        self:refreshGlass()
+        if layer then return self.m:Give(layer, "background") end
     end
     function Window:Notify(options)
         local opts = table.clone(options)
@@ -12958,15 +13084,18 @@ modules["Core.Window"] = function()
         end
         function self:SetScale(value)
             o.Scale = math.clamp(value, 0.6, 1.5)
+            local bounds = screen.AbsoluteSize
             baseScale = math.max(
                 0.1,
-                math.min(
-                    o.Scale,
-                    (screen.AbsoluteSize.X - 18) / frame.Size.X.Offset,
-                    (screen.AbsoluteSize.Y - 18) / frame.Size.Y.Offset
-                )
+                math.min(o.Scale, (bounds.X - 18) / frame.Size.X.Offset, (bounds.Y - 18) / frame.Size.Y.Offset)
             )
+            if self.mobile then
+                local coverage = math.clamp(o.MobileCoverage or 0.82, 0.45, 0.95)
+                local fit = math.min(bounds.X / frame.Size.X.Offset, bounds.Y / frame.Size.Y.Offset)
+                baseScale = math.max(0.1, math.min(baseScale, fit * math.min(0.95, coverage * o.Scale / 1.1)))
+            end
             zoom.Scale = baseScale
+            screen:SetAttribute("MobileScale", if self.mobile then baseScale else nil)
         end
         local dock = Motion.value(m, 0, "slide", function(x)
             frame.Position = d(0.5, x, 0.5, 0)
@@ -12976,10 +13105,25 @@ modules["Core.Window"] = function()
             dock(frame.Position.X.Offset, true)
             dock(gap * (if side == "Left" then -1 elseif side == "Right" then 1 else 0))
         end
+        local wall = UI.create(
+            "CanvasGroup",
+            frame,
+            { Name = "Wallpaper", Size = UI.full, Visible = false, BackgroundTransparency = 1, ZIndex = 0, Interactable = false }
+        )
+        u.round(wall, "Window")
+        self.wall = wall
+        self.glass = {}
+        self.scrim = u.box(frame, "Black", "Window", nil, nil, "TextButton")
+        self.scrim.BackgroundTransparency = 0.45
+        self.scrim.Visible = false
+        self.scrim.ZIndex = 4
+        m:Connect(self.scrim.Activated, function()
+            self:Collapse(true)
+        end)
         local rail = u.box(frame, "Rail", "Window", d(0, self.sideWidth, 1, 0))
         rail.ZIndex = 5
         self.rail = rail
-        u.box(rail, "Rail", nil, d(0, 30, 1, 0), d(1, -30, 0, 0))
+        local railEdge = u.box(rail, "Rail", nil, d(0, 30, 1, 0), d(1, -30, 0, 0))
         u.box(rail, "Line", nil, d(0, 1, 1, 0), d(1, 0, 0, 0))
         local title = u.text(
             rail,
@@ -13057,8 +13201,19 @@ modules["Core.Window"] = function()
         local main = u.box(frame, nil, nil)
         self.main = main
         local head = u.box(main, "Rail", 20, d(1, 0, 0, 62))
-        u.box(head, "Rail", nil, d(1, 0, 0, 22), px(0, 40))
+        local headEdge = u.box(head, "Rail", nil, d(1, 0, 0, 22), px(0, 40))
         u.box(head, "Line", nil, d(1, 0, 0, 1), px(0, 62))
+        function self.refreshGlass()
+            local glass = wall.Visible
+            rail.BackgroundTransparency = if glass and not self.scrim.Visible then 0.73 else 0
+            railEdge.Visible = rail.BackgroundTransparency == 0
+            head.BackgroundTransparency = if glass then 0.79 else 0
+            headEdge.Visible = not glass
+            if self.band then self.band.BackgroundTransparency = head.BackgroundTransparency end
+            for panel in self.glass do
+                panel.BackgroundTransparency = if glass then 0.22 else 0
+            end
+        end
         self.menu = u.iconButton(head, "menu", px(8, 15), 30, function()
             self:Collapse(not self.collapsed)
         end)
@@ -13167,6 +13322,8 @@ modules["Core.Window"] = function()
             self.floor, self.ceiling = lo, hi
         end
         function self:SetTelemetry(value)
+            self.meterEnabled = value
+            value = value and frame.Size.Y.Offset > 430
             telemetry.Visible = value
             self.nav.Size = d(1, -26, 1, if value then -210 else -121)
             tag.Visible = value and not self.mobile and o.HeaderStats == true
@@ -13204,6 +13361,7 @@ modules["Core.Window"] = function()
         reopen.Root.Visible = false
         reopen.Root.Position = px(18, 75)
 
+        local reopenScale = UI.create("UIScale", reopen.Root, { Scale = 1 })
         local origin, pos
         local drag = u.box(head, nil, nil, d(1, -360, 1, 0), px(44, 0))
         drag.Active = true
@@ -13226,25 +13384,65 @@ modules["Core.Window"] = function()
         end)
         local function layout()
             local size = screen.AbsoluteSize
-            local mobile = size.X < 800
+            local mobile = size.X < 800 or size.Y < 500 or (Input.TouchEnabled and not Input.MouseEnabled)
             local custom = o.Size
-            local width = if custom
-                then custom.X.Scale * size.X + custom.X.Offset
-                else if mobile then 500 else 1076
-            local height = if custom
-                then custom.Y.Scale * size.Y + custom.Y.Offset
-                else if mobile then 758 else 632
+            local width = if custom then custom.X.Scale * size.X + custom.X.Offset else 1076
+            local height = if custom then custom.Y.Scale * size.Y + custom.Y.Offset else 632
             frame.Size = px(width, height)
-            self:SetScale(o.Scale or 1)
             if self.mobile ~= mobile then
                 self.mobile = mobile
                 self:Collapse(self.layout == "Top" or mobile or o.SidebarCollapsed == true)
             end
-            self.pageTitle.Size = if mobile then px(147, 22) else d(1, if o.QuickSave then -470 else -330, 0, 24)
-            self.crumb.Size = if mobile then px(147, 18) else d(1, if o.QuickSave then -470 else -330, 0, 18)
-            self:SetTelemetry(telemetry.Visible)
+            self:SetScale(o.Scale or 1.1)
+            cap.Visible = not mobile
+            if self.quick then self.quick.Root.Position = d(1, if mobile then -210 else -290, 0.5, -16) end
+            self.menu.Size = if mobile then px(42, 42) else px(30, 30)
+            self.menu.Position = if mobile then px(4, 9) else px(8, 15)
+            drag.Size = d(1, if mobile then -265 else -360, 1, 0)
+            self.pageTitle.Size = d(1, if mobile then -268 elseif o.QuickSave then -355 else -215, 0, 24)
+            self.crumb.Size = d(1, self.pageTitle.Size.X.Offset, 0, 18)
+            reopenScale.Scale = if mobile then math.clamp(baseScale, 0.72, 0.92) else 1
+            if self.reopen.Root.Visible then
+                local p = self.reopen.Root.AbsolutePosition - screen.AbsolutePosition
+                self.reopen.Root.Position =
+                    px(math.clamp(p.X, 0, math.max(0, size.X - 235)), math.clamp(p.Y, 0, math.max(0, size.Y - 44)))
+            end
+            self:SetTelemetry(self.meterEnabled ~= false and (self.meterEnabled or o.Telemetry == true))
             self:UpdatePanels()
+            self:UpdateNavigation(true)
             frame.Position = UDim2.fromScale(0.5, 0.5)
+        end
+        if Input.TouchEnabled then
+            local function reveal()
+                local box = Input:GetFocusedTextBox()
+                if
+                    not self.mobile
+                    or not box
+                    or not self.selected
+                    or not box:IsDescendantOf(self.selected.view)
+                then
+                    return
+                end
+                local view = self.selected.view
+                local top = view.AbsolutePosition.Y
+                local bottom = math.min(top + view.AbsoluteSize.Y, Input.OnScreenKeyboardPosition.Y - 12)
+                local overflow = box.AbsolutePosition.Y + box.AbsoluteSize.Y - bottom
+                if overflow > 0 then
+                    view.CanvasPosition += Vector2.new(0, overflow)
+                end
+            end
+            local function keyboard()
+                if not self.mobile then return end
+                local keyboardHeight = if Input.OnScreenKeyboardVisible then Input.OnScreenKeyboardSize.Y else 0
+                for _, tab in self.tabs do
+                    if not tab.keyboardPad then tab.keyboardPad = UI.create("UIPadding", tab.view, {}) end
+                    tab.keyboardPad.PaddingBottom = UDim.new(0, keyboardHeight / UI.scale(tab.view))
+                end
+                if keyboardHeight > 0 then m:Give(task.delay(0.14, reveal), "keyboard") end
+            end
+            m:Connect(Input:GetPropertyChangedSignal("OnScreenKeyboardVisible"), keyboard)
+            m:Connect(Input:GetPropertyChangedSignal("OnScreenKeyboardSize"), keyboard)
+            m:Connect(Input.TextBoxFocused, keyboard)
         end
         Navigation(self)
         Shortcuts(self, capText, o)
@@ -13412,5 +13610,40 @@ modules["Themes.MD3Dark"] = function()
         Black = hex("000000"),
         Radius = table.freeze({ Window = 28, Card = 20, Modal = 24, Field = 18, Row = 14, Inner = 6, Pill = 999 }),
     })
+end
+modules["Themes.Palettes"] = function()
+    -- name, accent, active selection, secondary accent
+    return {
+        { "Graphite", "DADDE2", "434850", "AAB9C4" },
+        { "Silver", "E6EBEE", "485660", "95CAD9" },
+        { "Linen", "EADDC9", "635541", "B3CBAD" },
+        { "Sand", "EBC88F", "664D30", "E69F89" },
+        { "Honey", "F4C461", "634618", "BFD38A" },
+        { "Amber", "FFA854", "703D1C", "F9D990" },
+        { "Copper", "EEA67C", "6A4235", "90C8B2" },
+        { "Terracotta", "EC937B", "713B32", "F7C592" },
+        { "Coral", "FF9696", "6F3943", "FFC19E" },
+        { "Cherry", "F487A4", "6A2B49", "E3ACD1" },
+        { "Rose", "F2ADCA", "663956", "A9C3EC" },
+        { "Blossom", "F3C3DD", "603D65", "C7B8FC" },
+        { "Orchid", "D896EA", "623978", "F4B4CC" },
+        { "Plum", "C8A3DC", "573765", "B6BDDF" },
+        { "Iris", "B49AFA", "4F3987", "EDA9D8" },
+        { "Indigo", "A4AFFF", "3B4381", "B9A3ED" },
+        { "Cobalt", "8AAEFF", "294786", "88DCE7" },
+        { "Denim", "9BBBE0", "354E70", "B0D4C0" },
+        { "Glacier", "B7DBF9", "365770", "C1BEF7" },
+        { "Lagoon", "75D3E5", "165665", "92E4BD" },
+        { "Ocean", "6BBFEF", "205477", "64CEC6" },
+        { "Teal", "63CFC2", "175953", "ABDCAB" },
+        { "Seafoam", "9CDECB", "2B554E", "DAE9AC" },
+        { "Jade", "65D597", "1D5A3D", "8DDCD3" },
+        { "Pine", "90C099", "335739", "DED79E" },
+        { "Sage", "B6C8A1", "47593B", "DBC8AB" },
+        { "Olive", "C3C97D", "515722", "E9BF8C" },
+        { "Lime", "C3E879", "4B6026", "87DCB3" },
+        { "Mocha", "CFB29D", "594639", "EFC594" },
+        { "Cocoa", "E4B6A1", "603D39", "E6BDCF" },
+    }
 end
 return getModule("Init")

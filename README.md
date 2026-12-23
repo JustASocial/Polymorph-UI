@@ -8,7 +8,7 @@ A single Luau file for Roblox settings panels. Put tabs on the side or across th
 
 ## Run the example
 
-In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Open **Animations** for interactive primitives. **Components** groups the core controls by task. **Tools** includes a gradient editor, a contrast meter, a command palette and a log of your own UI events.
+In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.
 
 ```lua
 local window = assert(loadstring(game:HttpGet(
@@ -84,26 +84,31 @@ Each column stacks its controls independently. Use `Column = 2` on an element or
 
 Click the key in the header to rebind it, or open **Shortcuts** for all three actions.
 
-## Inside the gallery
+## Explore the example
 
 ![Text animations running in Roblox](docs/motion.png)
 
-**Animations** groups 76 interactive entries from the [Animate UI index](https://animate-ui.com/docs/primitives) and eight [backgrounds](https://animate-ui.com/docs/backgrounds). Try the controls in place or click a caption to expand one. Background captions apply the selected pattern. The [motion guide](docs/effects.md) lists the controls and the differences between browser and Roblox rendering.
+**Typography** lets you replay a line with a tap. **Numbers** drives three counters with one slider. **Buttons** uses the effects for actions such as saving a profile and opening the color editor. The [motion guide](docs/effects.md) maps the controls to [Animate UI](https://animate-ui.com/docs/primitives).
 
 | Tab | What to try |
 | --- | --- |
-| [Appearance](docs/appearance.md) | Move the tabs, switch fonts and cursors, or preview a holiday |
+| [Appearance](docs/appearance.md) | Search 30 palettes, edit custom colors or select one of eight holiday themes |
 | [Profiles](docs/profiles.md) | Save a layout, import JSON and edit shortcuts |
-| [Tools](docs/extra-controls.md) | Compare images, arrange a list, record UI events and check color contrast |
+| Backgrounds | Choose a window-wide pattern and adjust its speed and intensity |
+| Colors | Edit the custom palette or restore the original colors |
+| Entrances, Interaction, Scroll & layout | Replay transitions, drag the spring and try scroll effects |
+| Inputs, Sliders, Selection | Type, filter, set a range and select multiple values |
+| Menus, Dialogs, Popups | Open a sheet, a context menu or a questionnaire |
+| [Design tools](docs/extra-controls.md), Editing, Media | Compare colors, reorder a list or inspect images |
 | [Music](docs/music.md) | Search Roblox audio, import URLs, organize playlists and mark favorites |
 
 ![Roblox audio catalog results for Piano](docs/music.png)
 
-Roblox audio plays through Sound. YouTube plays in a browser. The optional [local companion](tools/music.py) connects the in-game controls to the browser player. Searching YouTube inside the panel requires a YouTube Data API key.
+The player searches the Roblox catalog and plays authorized audio through Sound. Playlists, likes and volume are stored with the profile.
 
 ## Core components
 
-![Two columns of working inputs, switches and sliders in the Roblox client](docs/gallery.png)
+![Two columns of working selection controls in the Roblox client](docs/gallery.png)
 
 The screenshots were captured in Roblox. Frame times reflect the session shown.
 
@@ -144,4 +149,4 @@ For your own artwork, pass an asset ID or an `rbxassetid://` string as the value
 
 ## Host support
 
-`UI:Capabilities()` reports optional features. Profiles use `writefile`, `readfile`, `isfile`, `isfolder` and `makefolder`. Copy uses `setclipboard`, `toclipboard` or `clipboard.set`. The raw example uses `game:HttpGet` and `loadstring`. An optional `request` callback handles online translation, GitHub star counts and the local YouTube companion. Screen sampling depends on CaptureService and EditableImage. No clipboard read or game traffic interception is required.
+`UI:Capabilities()` reports optional features. Profiles use `writefile`, `readfile`, `isfile`, `isfolder` and `makefolder`. Copy uses `setclipboard`, `toclipboard` or `clipboard.set`. The raw example uses `game:HttpGet` and `loadstring`. An optional `request` callback handles online translation and GitHub star counts. Screen sampling depends on CaptureService and EditableImage. No clipboard read or game traffic interception is required.

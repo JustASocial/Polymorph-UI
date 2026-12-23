@@ -275,7 +275,6 @@ window = Polymorph:CreateWindow({
                 ["Filter saved tracks"] = "Фильтр треков",
                 ["Search Roblox audio or paste a track link"] = "Ищите музыку Roblox или вставьте ссылку",
                 ["Song, link or audio ID"] = "Название, ссылка или ID",
-                ["Title or YouTube URL"] = "Название или ссылка YouTube",
                 ["Apply language"] = "Применить язык",
                 ["English and Russian work offline. For other codes, Google receives only preset labels."] = "Английский и русский доступны офлайн. Для других языков Google получает только готовые подписи.",
             }
@@ -285,22 +284,24 @@ window = Polymorph:CreateWindow({
         -- English labels eligible for opt-in translation.
         return {
             "Accent color",
+            "Accordion",
             "Active navigation item",
             "Active profile",
             "Add",
             "Add a tag",
-            "Add your own icons",
             "Animate the scale control",
             "Animation speed",
-            "Animations",
             "Appearance",
+            "Appearance   /   Entire window",
             "Applies to the default theme",
             "Apply language",
             "Available",
             "Avatar headshot",
+            "Background",
             "Background and text",
+            "Backgrounds",
+            "Browse icon packs",
             "Brushes",
-            "Button pressed",
             "Buttons and switches",
             "Cancel",
             "Card background",
@@ -312,17 +313,24 @@ window = Polymorph:CreateWindow({
             "Click a key, then press the new combination. Escape cancels. Backspace clears the binding. Drag the minimized button to move it.",
             "Click the key to change",
             "Close",
+            "Collapsible",
             "Color presets",
             "Colors",
-            "Components",
+            "Combobox",
             "Confirm",
             "Confirm selection",
             "Connect",
+            "Controls   /   ",
             "Copy",
             "Copy profile JSON",
+            "Copy project URL",
+            "Counter value",
             "Create playlist",
             "Ctrl + K",
             "Cursor",
+            "Custom",
+            "Decorate the window edges",
+            "Default",
             "Delete",
             "Delete profile?",
             "Done",
@@ -336,11 +344,10 @@ window = Polymorph:CreateWindow({
             "English and Russian work offline. For other codes, Google receives only preset labels.",
             "Enter POLY",
             "Esc to cancel  ·  Backspace to clear",
-            "Example.luau",
             "Exporting",
-            "FPS",
             "Filter options below",
             "Find a page",
+            "Flip button",
             "Follow the calendar",
             "Font",
             "Frame counter",
@@ -352,34 +359,35 @@ window = Polymorph:CreateWindow({
             "Help",
             "Hide window",
             "Hold",
+            "Holiday particles",
             "Home",
             "Hover for a hint",
             "How saving works",
             "Import JSON",
             "In game",
             "Independent selection",
+            "Intensity",
             "Interface",
             "Interface events",
             "Keep fades and disable movement",
+            "Keep selection",
             "Keyboard shortcuts",
             "Language",
             "Language code",
             "Lavender",
             "Library",
-            "Library   /   All controls",
-            "Library   /   Animations",
-            "Library   /   Interactive tools",
             "Library   /   Music",
             "Like",
             "Liked",
+            "Liquid button",
             "Load",
             "Loading...",
             "Locked",
             "Log my changes",
             "Log the current labels",
-            "Main",
             "Masked field",
             "Measure profile size",
+            "Minimize window",
             "Mint",
             "Multiple choices",
             "Music",
@@ -389,11 +397,13 @@ window = Polymorph:CreateWindow({
             "New name",
             "New playlist",
             "Next",
+            "Next background",
             "No matches",
             "No profiles",
             "Note revisions",
             "Notes",
             "Notification hotkey",
+            "Notifications",
             "Numeric input",
             "Only events from these controls",
             "Open",
@@ -429,27 +439,32 @@ window = Polymorph:CreateWindow({
             "Recorded actions",
             "Redo",
             "Reduce motion",
+            "Remove background",
             "Rename",
             "Reorder the checklist",
+            "Replay counters",
             "Reset",
             "Reset background",
             "Reset preferences",
             "Restore English",
+            "Restore default colors",
             "Restore default shortcuts",
             "Restore saved",
             "Restore tags",
             "Retry",
             "RightShift",
+            "Ripple button",
             "Roblox video",
             "Save",
             "Save active profile",
             "Save as",
+            "Save profile",
             "Saved profiles",
             "Search",
             "Search music",
+            "Search pages",
             "Search tabs and settings",
             "Search...",
-            "Seasonal themes",
             "Select",
             "Select a saved profile",
             "Select a section title to collapse its contents.",
@@ -473,6 +488,7 @@ window = Polymorph:CreateWindow({
             "Show snackbar",
             "Sky",
             "Slider track",
+            "Speed",
             "Status",
             "Surfaces",
             "Switch",
@@ -480,9 +496,11 @@ window = Polymorph:CreateWindow({
             "Tab group",
             "Ten-second timer",
             "Text and pointer",
+            "Theme",
             "Today",
             "Toggle",
             "Tools",
+            "Tools   /   ",
             "Tooltips",
             "Transfer settings",
             "Transitions",
@@ -490,14 +508,17 @@ window = Polymorph:CreateWindow({
             "Type sample text",
             "Undo",
             "Unload",
+            "Use custom colors",
             "Using the library",
             "Verify",
             "Volume",
             "Wavy slider",
             "Window",
             "Window background",
+            "Window colors",
             "Window position",
             "Window scale",
+            "Window settings",
         }
     end)(),
     Theme = "Default",
@@ -505,6 +526,7 @@ window = Polymorph:CreateWindow({
     Layout = "Side",
     Cursor = "System",
     Title = "Polymorph UI",
+    Scale = 1.1,
     Size = UDim2.fromOffset(894, 536),
     SidebarWidth = 182,
     ToggleKey = "RightShift",
@@ -516,7 +538,7 @@ window = Polymorph:CreateWindow({
         {
             Title = "Open profiles",
             Callback = function()
-                window:SelectTab(4)
+                window:SelectTab("Profiles")
             end,
         },
         {
@@ -538,77 +560,6 @@ end
 local home =
     window:Tab({ Title = "Interface", Path = "Settings   /   Workspace", Icon = "gravity:layout-cells", Columns = 2 })
 local personal
-local effects = (function()
-    --!optimize 2
-    return function(window, Polymorph, applyBackground, applyPreference)
-        local tab = window:Tab({
-            Title = "Animations",
-            Icon = "gravity:magic-wand",
-            Save = false,
-            Path = "Library   /   Animations",
-        })
-        local showcase = tab:AnimationGallery({
-            Window = window,
-            Value = "Texts",
-            ApplyBackground = applyBackground,
-            Options = {
-                ["Copy Button"] = { CopyValue = "https://github.com/JustASocial/Polymorph-UI" },
-                ["Theme Toggler Button"] = {
-                    Callback = function(on)
-                        applyPreference("season", if on then "NewYear" else "Default")
-                    end,
-                },
-                ["Theme Toggler"] = {
-                    Callback = function(on)
-                        applyPreference("season", if on then "Valentine" else "Default")
-                    end,
-                },
-                ["Alert Dialog"] = {
-                    Callback = function(on)
-                        applyPreference("reduce", on)
-                    end,
-                },
-                ["Popover"] = {
-                    Callback = function(values)
-                        applyPreference("tips", values.Tooltips)
-                        applyPreference("fps", values["Frame counter"])
-                    end,
-                },
-                ["Button"] = {
-                    Callback = function()
-                        window:Notify({ Title = "Button pressed", Snackbar = true })
-                    end,
-                },
-                ["Questionnaire"] = {
-                    Callback = function(results)
-                        applyPreference("tabPosition", results[1])
-                        applyPreference("pointer", results[2])
-                    end,
-                },
-            },
-        })
-        for name, items in Polymorph.Primitives do
-            for _, title in items do
-                local item = { Title = title, tab = tab, gallery = true }
-                function item:Mount()
-                    local view = showcase:Mount()
-                    view:Set(name)
-                    local tile = view.Root:FindFirstChild(title)
-                    self.Root = tile
-                end
-                window.index.add(title .. " " .. name, item)
-            end
-        end
-        tab.Gallery = showcase
-        return tab
-    end
-end)()(window, Polymorph, function(value)
-    personal.background(value)
-    toast("Window background · " .. value)
-end, function(flag, value)
-    local field = profiles.flags[flag]
-    if field then field:Set(value) end
-end)
 local colors =
     window:Tab({ Title = "Colors", Path = "Settings   /   Colors", Icon = "gravity:brush", Columns = 2 })
 local configs = window:Tab({
@@ -648,7 +599,7 @@ local scale = layout:Slider({
     Min = 75,
     Max = 125,
     Step = 5,
-    Value = 100,
+    Value = 110,
     Suffix = "%",
     Variant = "Wavy",
     Flag = "scale",
@@ -685,12 +636,39 @@ home:RippleButton({
     Height = 44,
     Radius = 14,
 })
+local custom = { Name = "Custom" }
+local function contrast(c)
+    local function channel(v)
+        return if v < 0.04045 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
+    end
+    local lum = 0.2126 * channel(c.R) + 0.7152 * channel(c.G) + 0.0722 * channel(c.B)
+    return if lum > 0.179 then Color3.fromHex("101010") else Color3.new(1, 1, 1)
+end
+local function applyCustom(activate)
+    custom.Ink = contrast(custom.Primary)
+    Polymorph:AddTheme(custom)
+    if activate then
+        if personal.selectTheme:Get() ~= "Custom" then
+            personal.selectTheme:Set("Custom")
+        else
+            window:SetTheme("Custom")
+        end
+    end
+end
+local pending = false
 local function paintKey(key, value)
-    local theme = table.clone(Polymorph.Themes.current)
-    theme.Name = "Workspace"
-    theme[key] = value
-    Polymorph:AddTheme(theme)
-    Polymorph.Themes.set(theme.Name)
+    if profiles.loading then return end
+    custom[key] = value
+    if pending then return end
+    pending = true
+    window.m:Give(
+        task.defer(function()
+            if not pending or window.dead then return end
+            pending = false
+            applyCustom(true)
+        end),
+        "palette"
+    )
 end
 local accent = home:Card({ Column = 2, Title = "Accent color", Icon = "gravity:bucket-paint", Height = 233 })
 local pick = accent:Colorpicker({
@@ -746,7 +724,50 @@ surfacePanel:Button({
         surfaces:Set(Color3.fromHex("1F1F1F"))
     end,
 })
+local fields = { Primary = pick, Tonal = tone, Card = surfaces }
+local more = colors:Card({ Column = 2, Title = "Window colors", Height = 246 })
+for _, entry in { { "Surface", "Window" }, { "Rail", "Navigation" }, { "High", "Controls" }, { "Text", "Labels" } } do
+    local key = entry[1]
+    fields[key] = more:Colorpicker({
+        Title = entry[2],
+        Flag = "custom" .. key,
+        Inline = false,
+        Value = Polymorph.Themes.get("MD3Dark")[key],
+        Callback = function(v)
+            paintKey(key, v)
+        end,
+    })
+end
+local function rebuild()
+    pending = false
+    for key, h in fields do
+        custom[key] = h:Get()
+    end
+    custom.Mint = Color3.fromHex((schemes[scheme:Get()] or schemes.Lavender)[3])
+    applyCustom(false)
+end
+rebuild()
+colors:Button({
+    Title = "Use custom colors",
+    Variant = "Tonal",
+    Callback = function()
+        rebuild()
+        applyCustom(true)
+    end,
+})
+colors:Button({
+    Title = "Restore default colors",
+    Callback = function()
+        for _, h in fields do
+            h:Set(h.initial, true)
+        end
+        scheme:Set("Lavender", true)
+        rebuild()
+        personal.selectTheme:Set("Default")
+    end,
+})
 local function applyScheme(title)
+    if profiles.loading then return end
     local values = schemes[title]
     if not values then return end
     pick:Set(Color3.fromHex(values[1]))
@@ -830,17 +851,36 @@ personal = (function()
                 w:SetLayout(value)
             end,
         })
-        local season = tab:Card({ Title = "Seasonal themes", Icon = "geist:sparkles", Height = 169, Gap = 10 })
-        local themes = { "Default" }
+        local season = tab:Card({ Title = "Theme", Icon = "geist:sparkles", Height = 235, Gap = 9 })
+        local themes = { "Default", "Custom" }
+        local entries =
+            { { Title = "Default", Icon = "gravity:display" }, { Title = "Custom", Icon = "gravity:brush" } }
+        for _, v in UI.Themes.Presets do
+            table.insert(themes, v)
+            local p = UI.Themes.get(v)
+            table.insert(
+                entries,
+                { Title = v, Icon = "gravity:bucket-paint", IconColor = p.Primary, Swatches = {
+                    p.Primary,
+                    p.Tonal,
+                    p.Mint,
+                } }
+            )
+        end
         for _, v in UI.Holidays.names do
             table.insert(themes, v)
+            table.insert(
+                entries,
+                { Title = v, Icon = "geist:sparkles", IconColor = UI.Themes.get(v).Primary, Badge = "Holiday" }
+            )
         end
         local selectTheme = season:Dropdown({
-            Values = themes,
+            Values = entries,
             Icon = "gravity:brush",
             Value = "Default",
             Flag = "season",
-            Searchable = false,
+            Searchable = true,
+            MaxRows = 6,
             Callback = function(v)
                 w:SetTheme(v)
             end,
@@ -856,17 +896,85 @@ personal = (function()
                 w:SetAutoHolidays(v)
             end,
         })
-        local scene = tab:Card({ Title = "Window background", Icon = "gravity:layers", Height = 101 })
+        local effects = season:Toggle({
+            Title = "Holiday particles",
+            Desc = "Decorate the window edges",
+            Compact = true,
+            Height = 55,
+            Value = true,
+            Flag = "decorations",
+            Callback = function(on)
+                w:SetHolidayDecorations(on)
+            end,
+        })
+        local scene = w:Tab({
+            Title = "Backgrounds",
+            Icon = "gravity:layers",
+            Path = "Appearance   /   Entire window",
+            Gap = 12,
+        })
+        tab:Button({
+            Title = "Window background",
+            Icon = "gravity:layers",
+            Variant = "Tonal",
+            Callback = function()
+                scene:Select()
+            end,
+        })
         local kinds =
             { "None", "Bubble", "Glyph", "Gradient", "GravityStars", "Hexagon", "Hole", "Stars", "Topography" }
-        local wallpaper = scene:Dropdown({
+        local intensity, speed, wallpaper
+        local function draw()
+            local v = wallpaper:Get()
+            w:SetBackground(
+                if table.find(kinds, v) then v else "None",
+                { Intensity = intensity:Get() / 100, Speed = speed:Get() / 100 }
+            )
+        end
+        wallpaper = scene:Dropdown({
+            Title = "Background",
             Values = kinds,
             Icon = "gravity:layers",
             Value = "None",
             Flag = "wallpaper",
             Searchable = false,
+            Callback = draw,
+        })
+        intensity = scene:Slider({
+            Title = "Intensity",
+            Min = 5,
+            Max = 100,
+            Value = 85,
+            Step = 5,
+            Suffix = "%",
+            Flag = "wallStrength",
             Callback = function(v)
-                w:SetBackground(v)
+                w.wall.GroupTransparency = 1 - v / 100
+            end,
+        })
+        speed = scene:Slider({
+            Title = "Speed",
+            Min = 0,
+            Max = 175,
+            Value = 100,
+            Step = 5,
+            Suffix = "%",
+            Flag = "wallSpeed",
+            Callback = function()
+                w.m:Give(task.delay(0.14, draw), "wallUpdate")
+            end,
+        })
+        scene:RippleButton({
+            Title = "Next background",
+            Callback = function()
+                wallpaper:Set(kinds[(table.find(kinds, wallpaper:Get()) or 1) % #kinds + 1])
+            end,
+        })
+        scene:Button({
+            Title = "Remove background",
+            Variant = "Tonal",
+            Callback = function()
+                wallpaper:Set("None")
             end,
         })
         local typeface =
@@ -927,15 +1035,17 @@ personal = (function()
             end,
         })
         local function sync()
-            layout:Set(w.layout, true)
+            if w.layout ~= layout:Get() then w:SetLayout(layout:Get()) end
             w.AutoHolidays = automatic:Get()
+            w:SetHolidayDecorations(effects:Get())
             w:SetTheme(if table.find(themes, selectTheme:Get()) then selectTheme:Get() else "Default")
             w:SetFont(font:Get())
             w:SetCursor(cursor:Get())
-            w:SetBackground(if table.find(kinds, wallpaper:Get()) then wallpaper:Get() else "None")
+            draw()
         end
         return {
             sync = sync,
+            selectTheme = selectTheme,
             background = function(value)
                 wallpaper:Set(value)
             end,
@@ -949,17 +1059,8 @@ local function sync()
     dock.Options.Callback(dock:Get())
     Polymorph:SetMotion(reduced:Get(), 100 / speed:Get())
     setWave(ribbon:Get())
+    rebuild()
     personal.sync()
-    if window.EffectiveTheme == "MD3Dark" then
-        local theme = table.clone(Polymorph.Themes.current)
-        theme.Name = "Workspace"
-        theme.Primary = pick:Get()
-        theme.Tonal = tone:Get()
-        theme.Card = surfaces:Get()
-        if schemes[scheme:Get()] then theme.Mint = Color3.fromHex(schemes[scheme:Get()][3]) end
-        Polymorph:AddTheme(theme)
-        Polymorph.Themes.set("Workspace")
-    end
 end
 profiles.Changed:Connect(function(action)
     if action == "import" or action == "reset" then sync() end
@@ -1149,6 +1250,22 @@ local profileStatus = (function()
         return status
     end
 end)()(window, Polymorph, configs, toast)
+if game:GetService("UserInputService").TouchEnabled then
+    help:Button({
+        Title = "Minimize window",
+        Callback = function()
+            window:Close()
+        end,
+    })
+    help:Button({
+        Title = "Search pages",
+        Callback = function()
+            window:Collapse(false)
+            window.search:Focus()
+        end,
+    })
+    help:Button({ Title = "Save active profile", Callback = fastSave })
+end
 help:Keybind({ Title = "Show or hide the window", Action = "Toggle", Flag = "hotkey" })
 help:Keybind({ Title = "Search tabs and settings", Action = "Search", Flag = "searchKey" })
 help:Keybind({ Title = "Save active profile", Value = "Ctrl+S", OnPress = fastSave, Flag = "saveKey" })
@@ -1170,17 +1287,208 @@ help:Button({
         end
     end,
 })
+local audio = window:Tab({ Title = "Music", Icon = "music", Path = "Library   /   Music" })
+local player = audio:MusicPlayer({ Title = "Music", Flag = "music", Value = "[]", Height = 425 })
+
+local buildEffects = (function()
+    --!optimize 2
+    return function(w, UI)
+        local function page(title, icon, path)
+            return w:Tab({
+                Title = title,
+                Icon = icon,
+                Path = path or "Controls   /   " .. title,
+                Columns = 2,
+                Gap = 10,
+                Save = false,
+            })
+        end
+        local function change(flag, v)
+            w.ConfigManager.flags[flag]:Set(v)
+        end
+        local function notice(value)
+            w:Notify({ Title = tostring(value), Snackbar = true })
+        end
+        local text = page("Typography", "gravity:brush", "Text   /   Tap a line to replay")
+        local words = {
+            Gradient = { "Gradient text", Colors = { "#A884FF", "#EF73C2", "#FEA381", "#A884FF" } },
+            Highlight = { "Highlight text", Colors = { "Tonal", "High" } },
+            Morphing = { { "Morphing text", "One word at a time", "Smooth transitions" } },
+            Rolling = { "Rolling text" },
+            Rotating = { { "Rotating text", "Design", "Build", "Play" } },
+            Shimmering = { "Shimmering text" },
+            Sliding = { { "Sliding text", "Ready to go" } },
+            Splitting = { "Splitting text" },
+            Swapping = { { "Swapping text", "Create", "Explore" } },
+            Typing = { "Typing text" },
+        }
+        for i, name in UI.Primitives.Texts do
+            local key = name:gsub(" Text", "")
+            local spec = words[key]
+            text[key .. "Text"](
+                text,
+                {
+                    Title = name,
+                    Column = if i <= 5 then 1 else 2,
+                    Value = spec[1],
+                    TextSize = 24,
+                    Height = 64,
+                    Font = Enum.Font.BuilderSansBold,
+                    Colors = spec.Colors,
+                    ReplayOnClick = true,
+                    Interval = 2.2,
+                }
+            )
+        end
+        local numbers = page("Numbers", "gravity:display-pulse")
+        local counters = {}
+        local function label(tab, title, col)
+            tab:Paragraph({ Column = col, Title = "", Content = title, Height = 19, Compact = true })
+        end
+        for _, name in UI.Primitives.Numbers do
+            label(numbers, name, 1)
+            local key = name:gsub(" ", "")
+            table.insert(
+                counters,
+                numbers[key](
+                    numbers,
+                    { Title = name, Value = 1250, Height = 86, TextSize = 32, ReplayOnClick = true }
+                )
+            )
+        end
+        local function setCount(n)
+            for _, v in counters do
+                v:Set(n)
+            end
+        end
+        numbers:Slider({ Title = "Counter value", Min = 0, Max = 5000, Step = 1, Value = 1250, Column = 2, Callback = setCount })
+        numbers:RippleButton({
+            Column = 2,
+            Title = "Replay counters",
+            Callback = function()
+                for _, v in counters do
+                    v:Replay()
+                end
+            end,
+        })
+        local buttons = page("Buttons", "gravity:layout-cells")
+        buttons:Button({ Title = "Save profile", Icon = "file", Callback = w.options.QuickSave })
+        buttons:FlipButton({
+            Title = "Flip button",
+            Back = "Open colors",
+            Variant = "Tonal",
+            Callback = function()
+                w:SelectTab("Colors")
+            end,
+        })
+        buttons:LiquidButton({
+            Title = "Liquid button",
+            Variant = "Elevated",
+            Callback = function()
+                w:SelectTab("Appearance")
+            end,
+        })
+        buttons:RippleButton({
+            Title = "Ripple button",
+            Callback = function()
+                notice("Ripple button pressed")
+            end,
+        })
+        buttons:CopyButton({
+            Title = "Copy project URL",
+            Variant = "Tonal",
+            CopyValue = "https://github.com/JustASocial/Polymorph-UI",
+        })
+        local options = {
+            ["Icon Button"] = {
+                Callback = function(on)
+                    change("fps", on)
+                end,
+            },
+            ["Theme Toggler Button"] = {
+                Callback = function(on)
+                    change("season", if on then "NewYear" else "Default")
+                end,
+            },
+            ["Theme Toggler"] = {
+                Callback = function(on)
+                    change("season", if on then "Valentine" else "Default")
+                end,
+            },
+            ["Alert Dialog"] = {
+                Callback = function(on)
+                    change("reduce", on)
+                end,
+            },
+            Popover = {
+                Callback = function(v)
+                    change("tips", v.Tooltips)
+                    change("fps", v["Frame counter"])
+                end,
+            },
+            Questionnaire = {
+                Callback = function(v)
+                    change("tabPosition", v[1])
+                    change("pointer", v[2])
+                end,
+            },
+            Shine = {
+                Text = "Shine",
+                Callback = function()
+                    w:SelectTab("Typography")
+                end,
+            },
+            Magnetic = {
+                Callback = function()
+                    notice("Magnetic button pressed")
+                end,
+            },
+            Particles = { Text = "Particles" },
+            ["GitHub Stars"] = { Repository = "imskyleen/animate-ui" },
+        }
+        local function add(tab, col, names)
+            for _, name in names do
+                local opts = options[name] or {}
+                opts.Title = name
+                opts.Column = col
+                opts.Primitive = name
+                label(tab, name, col)
+                tab:Primitive(opts)
+            end
+        end
+        add(buttons, 2, { "Icon Button", "Theme Toggler Button", "GitHub Stars Button" })
+        local effects = page("Entrances", "geist:sparkles")
+        add(effects, 1, { "Fade", "Slide", "Blur" })
+        add(effects, 2, { "Zoom", "Effect", "Auto Height" })
+        local touch = page("Interaction", "gravity:magic-wand")
+        add(touch, 1, { "Click", "Spring", "Magnetic", "Particles" })
+        add(touch, 2, { "Cursor", "Highlight", "Shine", "Theme Toggler" })
+        local scrolling = page("Scroll & layout", "gravity:layers")
+        add(scrolling, 1, { "Scroll Progress", "Scroll Fade", "Motion Grid" })
+        add(scrolling, 2, { "Page Transition", "Pinned List", "Bottom Navigation" })
+        local menus = page("Menus", "gravity:layout-columns")
+        add(menus, 1, { "Menubar", "Navigation Menu", "Dropdown Menu", "Context Menu", "Popover" })
+        add(menus, 2, { "Sidebar", "Hover Card", "Preview Link Card", "Tooltip" })
+        local dialogs = page("Dialogs", "gravity:layout-cells")
+        add(dialogs, 1, { "Dialog", "Alert Dialog", "Drawer", "Sheet", "Toast" })
+        add(dialogs, 2, { "Questionnaire", "Tabs", "Toggle Group", "Toggle" })
+        local forms = page("Selection", "gravity:boxes-3")
+        forms:Accordion({ Title = "Accordion", Expanded = true }):Toggle({ Title = "Notifications", Value = true })
+        forms:Section({ Title = "Collapsible" }):Checkbox({ Title = "Keep selection" })
+        forms:Checkbox({ Title = "Checkbox", Value = true })
+        forms:Toggle({ Title = "Switch", Value = true })
+        forms:Dropdown({ Title = "Select", Values = { "Small", "Medium", "Large" }, Value = "Medium" })
+        forms:Combobox({ Title = "Combobox", Values = { "Gold", "Violet", "Mint" }, Value = { "Mint" } })
+        add(forms, 2, { "Radio Group", "Input OTP", "Pagination", "Progress" })
+        local images = page("Images", "gravity:layers")
+        add(images, 1, { "Image Zoom", "Avatar Group", "GitHub Stars" })
+        add(images, 2, { "Tilt", "Carousel" })
+    end
+end)()(window, Polymorph)
 local gallery = (function()
     --!optimize 2
     return function(window, Polymorph)
         local players = game:GetService("Players")
-        local catalog = window:Tab({
-            Title = "Components",
-            Save = false,
-            Path = "Library   /   All controls",
-            Icon = "gravity:boxes-3",
-            Columns = 2,
-        })
         local function notice(title, body)
             window:Notify({ Title = title, Content = body or "", Duration = 3 })
         end
@@ -1188,15 +1496,17 @@ local gallery = (function()
             if type(value) == "table" then value = table.concat(value, ", ") end
             window:Notify({ Title = tostring(value), Snackbar = true, Duration = 2 })
         end
-        local groups = 0
         local function category(title)
-            groups += 1
-            return catalog:Accordion({ Title = title, Expanded = groups <= 2, Gap = 10, Column = if groups % 2
-                    == 1
-                then 1
-                else 2 })
+            return window:Tab({
+                Title = title,
+                Save = false,
+                Path = "Controls   /   " .. title,
+                Icon = "gravity:boxes-3",
+                Columns = 2,
+                Gap = 11,
+            })
         end
-        local inputs = category("Inputs and selection")
+        local inputs = category("Inputs")
         inputs:Input({ Title = "Profile name", Placeholder = "Name", MaxLength = 32, Prefix = "UI" })
         inputs:PasswordInput({ Title = "Masked field", Placeholder = "Type sample text", Copy = false })
         inputs:Error({
@@ -1206,8 +1516,9 @@ local gallery = (function()
                 if not v:match("^%d+$") then return "Digits" end
             end,
         })
-        inputs:SegmentedKeyInput({ Groups = 4, Digits = 4 })
+        inputs:SegmentedKeyInput({ Groups = 3, Digits = 2 })
         inputs:LuaTextarea({ Title = "Notes", Value = "local speed = 120" })
+        inputs = inputs:Right()
         inputs:SearchInput({
             Placeholder = "Filter options below",
             Callback = function(q)
@@ -1253,7 +1564,7 @@ local gallery = (function()
                 report("Fields found · " .. fields)
             end,
         })
-        local sliders = category("Switches and sliders")
+        local sliders = category("Sliders")
         sliders:Toggle({ Title = "Switch", Value = true })
         sliders:Toggle({ Title = "Read only", Locked = true })
         sliders:CardCheckbox({ Title = "Checkbox", Desc = "Independent selection" })
@@ -1261,6 +1572,7 @@ local gallery = (function()
         for _, v in { "First choice", "Second choice" } do
             sliders:CardRadio({ Title = v, Group = radio, Value = #radio == 0 and v == "First choice" })
         end
+        sliders = sliders:Right()
         for _, s in
             {
                 { "Wavy", "Wave", 65 },
@@ -1273,7 +1585,7 @@ local gallery = (function()
             sliders:Slider({ Variant = s[1], Title = s[2], Value = s[3] })
         end
         sliders:BezierCurve({ Title = "Drag to bend the curve" })
-        local actions = category("Buttons and states")
+        local actions = category("Button styles")
         for _, variant in { "Filled", "Tonal", "Elevated", "Outlined", "Text", "Destructive" } do
             actions:Button({
                 Title = variant,
@@ -1294,26 +1606,27 @@ local gallery = (function()
             SuccessTitle = "Done",
         })
         actions:Button({ Title = "Locked", Locked = true })
+        actions = actions:Right()
         local tasks = {
             {
                 Title = "Colors",
                 Icon = "drop",
                 Callback = function()
-                    window:SelectTab(3)
+                    window:SelectTab("Colors")
                 end,
             },
             {
                 Title = "Profiles",
                 Icon = "file",
                 Callback = function()
-                    window:SelectTab(4)
+                    window:SelectTab("Profiles")
                 end,
             },
             {
                 Title = "Help",
                 Icon = "info",
                 Callback = function()
-                    window:SelectTab(5)
+                    window:SelectTab("Shortcuts")
                 end,
             },
         }
@@ -1321,7 +1634,7 @@ local gallery = (function()
             Title = "Open settings",
             Items = tasks,
             Callback = function()
-                window:SelectTab(1)
+                window:SelectTab("Interface")
             end,
         })
         actions:ConnectedButtonGroup({ Items = tasks })
@@ -1336,12 +1649,13 @@ local gallery = (function()
             { Title = "Primary", Color = "Tonal" },
             { Title = "Mint", Color = "Mint", TextColor = "Ink" },
         } })
-        local nav = category("Navigation and tags")
+        local nav = category("Navigation")
         nav:HorizontalTabs({ Items = { { Title = "Brushes", Count = 4 }, "Textures", "Fill" }, Callback = report })
         nav:VerticalTabSection({ Title = "Tab group", Items = { "Overview", "Details" }, OnSelect = report })
         nav:SegmentedControl({ Items = { "Small", "Medium", "Large" }, Value = "Medium" })
         nav:ModeSwitcher({ Items = { "Day", "Night" } })
         nav:FilterChips({ Items = { "Text", "Color", "Size" }, Value = { "Text" } })
+        nav = nav:Right()
         local tags = nav:DismissibleTags({ Tags = { "Lavender", "Mint", "Sky" } })
         nav:Button({
             Title = "Restore tags",
@@ -1354,11 +1668,12 @@ local gallery = (function()
         nav:Pagination({ Pages = 12, Value = 2 })
         nav:Dividers({ Title = "Keyboard shortcuts" })
         nav:Keycaps({ Items = { "Ctrl", "+", "K", "RightShift" } })
-        local overlays = category("Menus, dialogs and keys")
+        local overlays = category("Popups")
         overlays:Colorpicker({ Title = "Choose color", Inline = false })
         overlays:CodeBlock({
-            Title = "Example.luau",
-            Code = 'local tab = window:Tab("Main")\ntab:Toggle({Title = "FPS"})',
+            Title = "Window settings",
+            Code = game:GetService("HttpService")
+                :JSONEncode({ layout = window.layout, scale = window.options.Scale }),
         })
         overlays:Dialog({
             Trigger = "Dialog",
@@ -1383,13 +1698,14 @@ local gallery = (function()
                 report("Code accepted")
             end,
         })
+        overlays = overlays:Right()
         overlays:Popup({
             Trigger = "Quick settings",
             Title = "Window",
             Items = { { Title = "Frame counter", Value = true }, { Title = "Tooltips", Value = true } },
             Callback = function(v)
-                window:SetTelemetry(v["Frame counter"])
-                window:SetTooltips(v["Tooltips"])
+                window.ConfigManager.flags.fps:Set(v["Frame counter"])
+                window.ConfigManager.flags.tips:Set(v.Tooltips)
             end,
         })
         overlays:ContextMenu({ Trigger = "Context menu", Items = tasks })
@@ -1401,7 +1717,7 @@ local gallery = (function()
             Action = {
                 Title = "Help",
                 Callback = function()
-                    window:SelectTab(5)
+                    window:SelectTab("Shortcuts")
                 end,
             },
         })
@@ -1409,10 +1725,10 @@ local gallery = (function()
             Title = "Hover for a hint",
             Tooltip = "Click to open help",
             Callback = function()
-                window:SelectTab(5)
+                window:SelectTab("Shortcuts")
             end,
         })
-        local alerts = category("Feedback and loading")
+        local alerts = category("Feedback")
         alerts:Button({
             Title = "Show notification",
             Callback = function()
@@ -1428,6 +1744,7 @@ local gallery = (function()
         for _, variant in { "Info", "Success", "Warning", "Error" } do
             alerts:InlineAlert({ Title = variant, Variant = variant })
         end
+        alerts = alerts:Right()
         for _, variant in { "Wavy", "Linear", "Radial", "Arc", "Dots" } do
             alerts:Progress({ Variant = variant, Value = 72, Height = 78 })
         end
@@ -1439,7 +1756,7 @@ local gallery = (function()
                 skeleton:Set(v)
             end,
         })
-        local content = category("Cards, avatars and data")
+        local content = category("Content")
         content:Paragraph({ Title = "Using the library", Content = "Select a section title to collapse its contents." })
         content:Carousel({
             Items = {
@@ -1454,10 +1771,11 @@ local gallery = (function()
             Action = {
                 Title = "Open",
                 Callback = function()
-                    window:SelectTab(4)
+                    window:SelectTab("Profiles")
                 end,
             },
         })
+        content = content:Right()
         content:Avatar({ UserId = players.LocalPlayer.UserId, Title = players.LocalPlayer.DisplayName })
         local users = {}
         for _, p in players:GetPlayers() do
@@ -1465,6 +1783,8 @@ local gallery = (function()
         end
         content:AvatarGroup({ Users = users, Title = "In game" })
         content:Badges({ Items = { "Profile", "Theme", "Settings" } })
+        local library = category("Icon library")
+        local source = library:Section({ Title = "Browse icon packs", Opened = true })
         local function buildCatalog()
             local rows, nodes = {}, {}
             for _, pack in { "geist", "gravity", "craft", "solar", "sfsymbols" } do
@@ -1476,52 +1796,41 @@ local gallery = (function()
                 end
                 table.insert(nodes, { Name = pack, Children = children })
             end
-            content:DataTable({
+            source:DataTable({
                 Columns = { "Pack", "Icon", "Index" },
                 Rows = rows,
                 OnSelect = function(row)
                     report(row[1] .. ":" .. row[2])
                 end,
             })
-            content:TreeView({
+            library:Right():TreeView({
                 Nodes = nodes,
                 OnSelect = function(row)
                     report(row.Name)
                 end,
             })
         end
-        local original = content.Handle.Options.Build
-        content.Handle.Options.Build = function(body, c)
+        local original = source.Handle.Options.Build
+        source.Handle.Options.Build = function(body, c)
             original(body, c)
             buildCatalog()
         end
-        local section = catalog:Section({ Column = 2, Title = "Add your own icons" })
-        section:CodeBlock({
-            Code = 'Polymorph.Icons.AddIcons("custom", { logo = imageId })\nlocal tab = window:Tab({Title="Main", Icon="custom:logo"})',
-        })
-        return catalog
     end
 end)()(window, Polymorph)
 local extras = (function()
     --!optimize 2
     return function(window, Polymorph)
-        local tab = window:Tab({
-            Title = "Tools",
-            Icon = "gravity:box",
-            Columns = 2,
-            Save = false,
-            Path = "Library   /   Interactive tools",
-        })
         local function notice(title)
             window:Notify({ Title = title, Snackbar = true, Duration = 2 })
         end
-        local function group(title, column, open)
-            return tab:Accordion({ Title = title, Column = column, Expanded = open, Gap = 10 })
+        local function group(title)
+            return window:Tab({ Title = title, Icon = "gravity:box", Columns = 2, Save = false, Path = "Tools   /   "
+                .. title })
         end
-
         local color = group("Design tools", 1, true)
         local gradient = color:GradientEditor({ Title = "Drag to rotate", Value = { "#CEC0ED", "#80CBC4", 24 } })
         local contrast = color:ContrastMeter({ Title = "Background and text", Value = { "#1E1D23", "#CEC0ED" } })
+        color = color:Right()
         color:XYPad({ Title = "Drag the point", Value = { 0.35, 0.67 } })
 
         local events = group("UI event log", 2, true)
@@ -1556,6 +1865,7 @@ local extras = (function()
                 log.control:Info(message)
             end
         end
+        events = events:Right()
         local tag = events:TagEditor({
             Tags = { "Design", "Tools" },
             Placeholder = "Type a label and press Enter",
@@ -1580,7 +1890,7 @@ local extras = (function()
         contrast.Changed:Connect(function(v)
             record("Contrast · " .. v[1] .. " / " .. v[2])
         end)
-        local inspect = group("Live measurements", 2)
+        local inspect = group("Measurements", 2)
         inspect:LiveGraph({
             Title = "Frame rate",
             Suffix = " FPS",
@@ -1595,6 +1905,7 @@ local extras = (function()
             Caption = "This session",
             Tags = { Tabs = #window.tabs, Fonts = Polymorph:Capabilities().Fonts },
         })
+        inspect = inspect:Right()
         inspect:KeyValueTable({
             Rows = {
                 { "Place ID", game.PlaceId },
@@ -1618,18 +1929,20 @@ local extras = (function()
                 notice("Time is up")
             end,
         })
+        time = time:Right()
         time:Calendar({
             Callback = function(stamp)
                 notice(DateTime.fromUnixTimestamp(stamp):FormatUniversalTime("MMMM DD, YYYY", "en-us"))
             end,
         })
 
-        local edit = group("Editing and history", 1)
+        local edit = group("Editing", 1)
         edit:History({ Title = "Note revisions", Text = "First draft" })
         edit:SortableList({
             Title = "Reorder the checklist",
             Items = { "Choose a layout", "Adjust colors", "Review changes", "Save preferences" },
         })
+        edit = edit:Right()
         edit:Spreadsheet({
             Columns = { "Control", "Width", "Height" },
             Rows = { { "Toggle", 42, 25 }, { "Input", 270, 39 }, { "Button", 145, 40 } },
@@ -1638,7 +1951,7 @@ local extras = (function()
             end,
         })
 
-        local media = group("Images and video", 2)
+        local media = group("Media", 2)
         local userId = game:GetService("Players").LocalPlayer.UserId
         local portrait = "rbxthumb://type=AvatarHeadShot&id=" .. userId .. "&w=420&h=420"
         local full = "rbxthumb://type=Avatar&id=" .. userId .. "&w=420&h=420"
@@ -1646,6 +1959,7 @@ local extras = (function()
         media:ImageCarousel({
             Items = { { Title = "Portrait", Image = portrait }, { Title = "Full avatar", Image = full } },
         })
+        media = media:Right()
         media:ImageCompare({
             Before = portrait,
             After = full,
@@ -1671,6 +1985,7 @@ local extras = (function()
         navigation:CommandPalette({ Title = "Find a page", GetItems = commands })
         navigation:RadialWheel({ Title = "Open page wheel", Slots = commands() })
         navigation:Space({ Height = 3 })
+        navigation = navigation:Right()
         navigation:Quote({
             Text = "Find actions by name with the command palette or browse the wheel to switch pages.",
         })
@@ -1685,20 +2000,8 @@ local extras = (function()
                 end
                 else nil,
         })
-        return tab
+        return navigation
     end
 end)()(window, Polymorph)
-
-local audio = window:Tab({ Title = "Music", Icon = "music", Path = "Library   /   Music" })
-local player = audio:MusicPlayer({
-    Title = "Music",
-    Flag = "music",
-    Value = "[]",
-    Height = 425,
-    Request = if type(request) == "function" then request else nil,
-    CopyText = function(text)
-        return Polymorph:Copy(text)
-    end,
-})
 
 return window

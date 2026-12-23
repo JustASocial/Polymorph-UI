@@ -33,7 +33,7 @@ Cards use an explicit pixel height. Sections and accordions measure their conten
 | Feedback | Notification, Snackbar, InlineAlert, Progress, Skeleton, EmptyState |
 | Content | Section, Accordion, Paragraph, Carousel, CodeBlock, Avatar, AvatarGroup, DataTable, TreeView |
 
-See [animations and backgrounds](effects.md), [additional controls](extra-controls.md), [appearance](appearance.md) and [music](music.md). [Example.luau](../Example.luau) includes a working gallery. Search the file for a constructor to see its full setup.
+See [animations and backgrounds](effects.md), [additional controls](extra-controls.md), [appearance](appearance.md) and [music](music.md). [Example.luau](../Example.luau) groups working controls by task. Search the file for a constructor to see its full setup.
 
 ## Values and interactions
 

@@ -1,8 +1,8 @@
 # Motion
 
-**Animations** opens on Texts. The category bar stays in view while scrolling. Interact with a tile directly or select its caption to open a larger version. A background caption applies the effect to the window. Choose **Appearance → Window background → None** to clear it.
+Try the live controls in **Typography**, **Numbers** and **Buttons**. Select **Backgrounds** to change the pattern, intensity or speed across the entire window. **Remove background** restores solid surfaces.
 
-![Three columns of live text effects in Roblox](motion.png)
+![Two columns of live text effects in Roblox](motion.png)
 
 ## Primitive index
 
@@ -18,17 +18,17 @@ The six groups follow [Animate UI Primitives](https://animate-ui.com/docs/primit
 | Components | 31 | Accordion, Alert Dialog, Carousel, Checkbox, Code Block, Collapsible, Combobox, Context Menu, Dialog, Drawer, Dropdown Menu, Hover Card, Input OTP, Menubar, Navigation Menu, Pagination, Popover, Preview Link Card, Progress, Questionnaire, Radio Group, Select, Sheet, Sidebar, Slider, Switch, Tabs, Toast, Toggle, Toggle Group, Tooltip |
 | Backgrounds | 8 | Bubble, Glyph, Gradient, Gravity Stars, Hexagon, Hole, Stars, Topography |
 
-Choose **Animations → Effects** to test pointer interactions and entrances. The draggable spring is under **Animate UI**. **Transitions** sets speed and reduced motion. **Tools** contains the gradient editor, contrast meter and other [interactive tools](extra-controls.md).
+**Entrances** covers blur, fade, slide, zoom and auto height. **Interaction** includes the draggable spring, cursor and pointer effects. **Scroll & layout** groups progress, scroll fade, page transitions and lists. Find the remaining controls in **Menus**, **Dialogs**, **Selection**, **Images** and **Popups**. **Transitions** sets global speed and reduced motion.
 
-![Button previews in the Roblox client](buttons.png)
+![Button actions in the Roblox client](buttons.png)
 
-Flip swaps the two faces on hover. Liquid fills the button from below. Ripple follows the point of contact. The copy action only shows success when the clipboard provider succeeds. GitHub Stars reads the public repository count on request and never stars a repository. The example uses its own repository. The two theme togglers apply seasonal themes. The questionnaire applies layout and pointer preferences.
+Flip swaps the two faces on hover. Liquid fills the button from below. Ripple follows the point of contact. The copy action only shows success when the clipboard provider succeeds. GitHub Stars reads the public repository count on request and never stars a repository. The two counters read Polymorph UI and Animate UI. The two theme togglers apply seasonal themes. The questionnaire applies layout and pointer preferences.
 
-For scripts, `UI.Primitives` contains the list grouped by category. Use `tab:Primitive` with the exact `Primitive` label for an interactive scene. Named methods such as `tab:FlipButton`, `tab:LiquidButton`, `tab:GradientText` and `tab:CountingNumber` mount individual controls. An ordinary Button accepts Ripple, Liquid, Flip, Click, Particles, Shine, Magnetic or Tilt in `Effect`, and `false` to disable its extra effect.
+For scripts, `UI.Primitives` contains the list grouped by category. Use `tab:Primitive` with the exact `Primitive` label for a standalone control. Named methods such as `tab:FlipButton`, `tab:LiquidButton`, `tab:GradientText` and `tab:CountingNumber` mount individual controls. An ordinary Button accepts Ripple, Liquid, Flip, Click, Particles, Shine, Magnetic or Tilt in `Effect`, and `false` to disable its extra effect.
 
 ## Text and numbers
 
-Use `AnimatedText` for short labels and counters. Use `Background` for a panel or a separate layer behind your own content. Both share the window scheduler. Hidden tabs and clipped rows stop updating until visible. `UI:SetMotion(true)` shows a resting frame and disables movement.
+Use `AnimatedText` for short labels and counters. Use `window:SetBackground` or `tab:Background` for the whole window. Both share the window scheduler. Hidden tabs and clipped rows stop updating until visible. `UI:SetMotion(true)` shows a resting frame and disables movement.
 
 ```lua
 local tab = window:Tab({ Title = "Motion", Columns = 2 })
@@ -41,13 +41,7 @@ local heading = tab:Left():AnimatedText({
     ReplayOnClick = true,
 })
 
-local field = tab:Right():Background({
-    Value = "Topography",
-    Title = "Move or tap here",
-    Height = 146,
-    Colors = { "Primary", "#80CBC4" },
-    Density = 30,
-})
+local field = window:SetBackground("Topography", { Intensity = 0.85 })
 
 tab:Right():Button({
     Title = "Change background",
@@ -57,7 +51,7 @@ tab:Right():Button({
 })
 ```
 
-Controls accept `:Pause()`, `:Play()` and `:Replay()`. Set `Playing = false` to start at rest. `Speed` scales local playback, and `FPS` caps redraws. A visible background defaults to 36 FPS, or 24 for Topography. Text defaults to 60 FPS.
+Controls accept `:Pause()`, `:Play()` and `:Replay()`. Set `Playing = false` to start at rest. `Speed` scales local playback, and `FPS` caps redraws. Window backgrounds default to 30 FPS on desktop and 20 FPS on mobile. Text defaults to 60 FPS.
 
 ## Text
 
@@ -97,9 +91,9 @@ Digit wheels handle nonnegative integers. Signed, fractional or decorated number
 
 | Value | Interaction and options |
 | --- | --- |
-| Bubble | Six layered circles, one following the pointer. |
+| Bubble | Five soft lights, one following the pointer. |
 | Glyph | Moving light and tap waves across a grid. Set `Characters` and `FontSize`. |
-| Gradient | A 15-second color sweep. |
+| Gradient | A 22-second color sweep. |
 | GravityStars | Particles accelerate toward the pointer. Set `RadiusOfInfluence` and `StarSize`. |
 | Hexagon | Hover a cell or tap to send a wave through the grid. |
 | Hole | Expanding rings and particles create depth. |
@@ -120,10 +114,10 @@ local backdrop = UI:Create("Background", container, {
 })
 ```
 
-![Live background previews](backgrounds.png)
+![Bubble across the entire window](backgrounds.png)
 
 ## Animation references
 
 The timings, spring settings and transitions follow the [Animate UI primitives](https://animate-ui.com/docs/primitives) and [backgrounds](https://animate-ui.com/docs/backgrounds). See the [text sources](https://github.com/imskyleen/animate-ui/tree/43ac1f4d356eb0c2fd162a45d0b4e735a948a5fb/packages/react/src/primitives/texts) and [background registry](https://github.com/imskyleen/animate-ui/tree/43ac1f4d356eb0c2fd162a45d0b4e735a948a5fb/apps/v2/registry/backgrounds) for the reference revision.
 
-Roblox renders the effects with TextLabel, UIGradient, Frame and Path2D. Vertical travel and opacity approximate browser 3D flips and blur. Bubble uses translucent circles for soft edges. Hole and Topography use native paths. The library loads no browser runtime or remote animation scripts.
+Roblox renders the effects with TextLabel, UIGradient, Frame and Path2D. Vertical travel and opacity approximate browser 3D flips and blur. Bubble uses a radial alpha mask with a gradient fallback. Hole and Topography use native paths. The library loads no browser runtime or remote animation scripts.
