@@ -78,6 +78,7 @@ export async function setup() {
         let compat=null,ownerName=null;
         const linoria=/linorialib/i.test(input)
         const extras=new Set(["Fluent","Linoria"])
+        if (/\.Creator\b|:(?:Group|Section|Tag|Popup|Space)\s*\(|\.ConfigManager\b/.test(input)) extras.add("WindUI")
         const names={AddColorPicker:"Colorpicker",AddKeyPicker:"Keybind",AddLeftGroupbox:"Section",AddRightGroupbox:"Section",AddLeftTabbox:"Column",AddRightTabbox:"Column",AddLabel:"Paragraph",AddDivider:"Dividers",SetValue:"Set",SetValueRGB:"Set",OnChanged:"Changed",OnClick:"OnPress",AddDependencyBox:"Section",SetupDependencies:"Changed",CreateWindow:"CreateWindow"}
         
         let fn = "__polyOptions";
@@ -190,6 +191,10 @@ export async function setup() {
                 ) {
                   const lib = choose(detected);
                   if(extras.has(lib)){
+                    if (!types.has(lib) && lib==="WindUI") {
+                      warn(v,"Navigation sections become page paths. Untitled groups flow vertically. Check external images and icon packs.")
+                      if(input.includes("Creator.Request"))warn(v,"External requests remain in the original callbacks. Review network calls before running.")
+                    }
                     compat=lib;ownerName=id;types.add(lib);helper=true;
                     patch(v,fn+"Bridge("+JSON.stringify(lib)+", "+loader+", "+fn+")")
                     if(lib==="Linoria"){
@@ -241,8 +246,15 @@ export async function setup() {
             const method = token.text;
             let result;
             if(compat&&!receiver){
-              const target=names[method]||method.replace(/^Add/,"")
-              if(regular.has(target)||names[method]||["Tab","Dialog","Notify","Column"].includes(target)){
+              const target=names[method]||({Group:"Group",Image:"ImageCard",Space:"Paragraph",Select:"Set",Highlight:"Success",Popup:"Dialog",Tag:"Tag",SetToggleKey:"SetShortcut",SetUIScale:"SetScale",SetPanelBackground:"Background"})[method]||method.replace(/^Add/,"")
+              if (method==="Toggle"||method==="Dropdown"||method==="Slider"||method==="Input"||method==="Keybind"||method==="Colorpicker"){
+                for(const f of args(n)[0]?.namedChildren || []){
+                  const id=f.text.match(/^Flag\s*=\s*["']([^"']+)["']/)?.[1]
+                  if(id && flags.has(id))warn(f,"Duplicate flag "+id+" receives a numbered suffix.")
+                  if(id)flags.add(id)
+                }
+              }
+              if(regular.has(target)||names[method]||["Tab","Dialog","Notify","Column","Group","Set","Success","Tag","SetShortcut","SetScale","Background"].includes(target)){
                 mapping.push({from:method,to:target,row:token.startPosition.row})
                 count++
               }else if(/^Add[A-Z]/.test(method))warn(token,"Check unrecognized "+method)

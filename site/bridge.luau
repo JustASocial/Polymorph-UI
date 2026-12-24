@@ -1,6 +1,11 @@
 -- Compatibility layer for Polymorph UI. The calling script keeps its event handlers.
 local function __polyBridge(source, UI, normalize)
     local lib={Options={}, Toggles={}, Version="Polymorph", Unloaded=false}
+    local icons={}
+    lib.cloneref=cloneref or function(instance) return instance end
+    lib.Creator={Request=request or http_request,AddIcons=function(prefix,items)
+        for id,value in items do icons[prefix..":"..id]=value end
+    end}
     local win, unload, labels, managers, folders
     local extra = {}
     local function wrap(target,role,parent)
@@ -20,6 +25,11 @@ local function __polyBridge(source, UI, normalize)
     end
     function lib:CreateWindow(o)
         local opts=normalize("CreateWindow",source,"Window",o)
+        if type(opts.KeySystem)=="table" then
+            opts.KeySettings=opts.KeySystem
+            opts.KeySystem=true
+        end
+        opts.Icon=icons[opts.Icon] or opts.Icon
         opts.Theme=UI.Themes.get(opts.Theme or "MD3Dark") and opts.Theme or "Default"
         opts.ToggleKey=opts.ToggleKey or opts.MinimizeKey
         opts.Tag=opts.Tag or opts.SubTitle
@@ -76,6 +86,8 @@ local function __polyBridge(source, UI, normalize)
         local spec=if type(v)=="string" then {Title=v} else table.clone(v)
         if self.role=="tabbox" then return section(self.target,spec.Title) end
         if source=="Linoria" then spec.Columns=2 end
+        spec.Icon=icons[spec.Icon] or spec.Icon
+        spec.Path=spec.Path or self.path
         local tab=win:Tab(spec)
         return wrap(tab,"tab")
     end
@@ -144,6 +156,11 @@ local function __polyBridge(source, UI, normalize)
         if owner.role=="control" then owner=owner.parent end
         local spec=if type(b)=="table" then table.clone(b) elseif type(a)=="table" then table.clone(a) else {Title=a}
         local flag=if type(b)=="table" then a else spec.Flag
+        if flag and lib.Options[flag] then
+            local base,index=flag,2
+            repeat flag=base.."_"..index index+=1 until not lib.Options[flag]
+        end
+        spec.Icon=icons[spec.Icon] or spec.Icon
         spec.Title=spec.Title or spec.Text or flag or kind
         spec.Callback=spec.Callback or spec.Func or (if type(b)=="function" then b else nil)
         if kind=="Label" then spec.Content=spec.Title spec.Title="" spec.Compact=true spec.Height=if b==true then 68 else 32 kind="Paragraph" end
@@ -157,6 +174,19 @@ local function __polyBridge(source, UI, normalize)
         local opts=normalize(kind,source,kind,spec)
         opts.Flag=flag
         local proxy
+        if source=="WindUI" and kind=="Dropdown" then
+            local callbacks={}
+            for _,item in opts.Values or {} do
+                if type(item)=="table" and item.Callback then callbacks[item.Value or item.Title]=item.Callback end
+            end
+            local cb=opts.Callback
+            if next(callbacks) then
+                opts.Callback=function(v)
+                    if callbacks[v] then callbacks[v](v) end
+                    if cb then cb(v) end
+                end
+            end
+        end
         if kind=="Dropdown" and opts.Multi and source~="WindUI" and opts.Callback then
             local cb=opts.Callback
             opts.Callback=function(v) cb(dictionary(v)) end
@@ -168,11 +198,16 @@ local function __polyBridge(source, UI, normalize)
                 win:SetShortcut("Toggle",opts.Value)
             end
             local cb=opts.OnPress
+            if source=="WindUI" then
+                opts.Callback=cb
+                opts.OnPress=nil
+            else
             opts.OnPress=function(key,on)
                 if cb then cb(on,key) end
                 if proxy and proxy.click then proxy.click(on) end
             end
             opts.Callback=spec.ChangedCallback
+            end
         end
         local h=owner.target[kind](owner.target,opts)
         proxy=wrap(h,"control",owner)
@@ -188,8 +223,52 @@ local function __polyBridge(source, UI, normalize)
         end
         return proxy
     end
-    for _,k in {"Button","Slider","Input","Dropdown","Toggle","Colorpicker","Keybind","Label","Paragraph","Dividers","Space","ImageCard"} do
+    for _,k in {"Button","Slider","Input","Dropdown","Toggle","Colorpicker","Keybind","Label","Paragraph","Dividers","ImageCard"} do
         extra["Add"..k]=function(self,a,b) return create(self,k,a,b) end
+    end
+    if source=="WindUI" then
+        for _,id in {"Button","Slider","Input","Dropdown","Toggle","Colorpicker","Keybind","Label","Paragraph","Dividers","ImageCard"} do
+            extra[id]=extra["Add"..id]
+        end
+        extra.ColorPicker=extra.Colorpicker
+        extra.Image=extra.ImageCard
+        extra.Tab=extra.AddTab
+        extra.Divider=extra.Dividers
+        function lib:Popup(o) return extra.Dialog(nil,o) end
+        function extra:Section(o)
+            local cfg=if type(o)=="string" then {Title=o} else table.clone(o or {})
+            if self.role=="window" then
+                local nav=wrap(win,"navigation")
+                nav.path=cfg.Title
+                return nav
+            end
+            if cfg.Opened==nil then cfg.Opened=cfg.Expanded~=false end
+            return wrap(self.target:Section(cfg),"group")
+        end
+        function extra:Group(o)
+            if o and o.Title then return self:Section(o) end
+            return wrap(self.target,"group")
+        end
+        function extra:Space(o)
+            local h=self.target:Paragraph({Title="",Content="",Compact=true,Height=math.clamp(6*((o and o.Columns) or 1),4,72)})
+            return wrap(h,"control",self)
+        end
+        function extra:Tag(o)
+            local tag=win.u.box(win.rail,"Tonal","Pill",UDim2.fromOffset(76,19),UDim2.fromOffset(18,42))
+            win.u.label(tag,o.Title,"Primary",12,true)
+            return tag
+        end
+        function extra:SetUIScale(v) return win:SetScale(v) end
+        function extra:SetToggleKey(v) return win:SetShortcut("Toggle",v) end
+        function extra:SetPanelBackground(on)
+            self.HidePanelBackground=not on
+            win.Root.BackgroundTransparency=if on then 0 else 1
+        end
+        function extra:Highlight() return self.target:Success(.8) end
+        function extra:Select(v)
+            if not self.target.Options.Multi and type(v)=="table" then v=v[1] end
+            return self:SetValue(v)
+        end
     end
     extra.AddColorPicker=extra.AddColorpicker
     extra.AddKeyPicker=extra.AddKeybind
@@ -217,6 +296,15 @@ local function __polyBridge(source, UI, normalize)
             target:AddDropdown({Title="Theme",Values=UI.Themes.Presets,Callback=function(v) win:SetTheme(v) end})
         end
         mgr.ApplyToTab=mgr.BuildInterfaceSection
+    end
+    local profiles=managers.SaveManager
+    function profiles:AllConfigs() return win:ListConfigs() or {} end
+    function profiles:Config(name)
+        return {Save=function() return win:Save(name) end,Load=function() return win:Load(name) end}
+    end
+    profiles.CreateConfig=profiles.Config
+    function profiles:GetAutoLoadConfigs()
+        return game:GetService("HttpService"):JSONEncode(if win.options.autoLoad then {win.options.profileName} else {})
     end
     lib.Managers=managers
     return setmetatable(lib,{__newindex=function(self,key,v)
