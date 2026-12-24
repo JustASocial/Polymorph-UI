@@ -74,7 +74,26 @@ await call(base, { ...data, revision: 1 }, 409);
 await call("/api/logout", {});
 assert.equal(await call(raw), data.source);
 await call("/api/login", { name, password });
-await call(base + "/delete", { revision: 2 });
+await call(base,{...data,revision:2,clientDelivery:true})
+await call(raw,null,403)
+const {get}=await import("node:http")
+const launch=await new Promise((resolve,reject)=>get(origin+run,r=>{let text="";r.on("data",v=>text+=v);r.on("end",()=>resolve(text))}).on("error",reject))
+assert.ok(launch.includes("Allow and run")&&!launch.includes(data.source))
+const {LuauState}=await import("../site/node_modules/luau-web/src/index.js")
+const vm=await LuauState.createAsync()
+vm.loadstring(launch,"Loader",true)
+vm.destroy()
+const ticket=launch.match(/ticket="([a-f0-9]+)"/)[1]
+const start={name:"Player",player:"5678",job,place:"123",ticket}
+const path="/api/session/"+id
+const lease=await call(path,start)
+assert.equal(lease.source,data.source)
+await call(path,start,403)
+const ping={session:lease.session,player:start.player}
+assert.equal((await call(path,ping)).allowed,true)
+await call(base+"/control",{player:start.player,job,action:"kick"})
+assert.equal((await call(path,ping)).allowed,false)
+await call(base + "/delete", { revision: 3 });
 await call(raw, null, 404);
 console.log(
   "Passed local authorization, publication, analytics and session checks",

@@ -1,3 +1,4 @@
+import {launcher} from "./launcher.js";
 import { Buffer } from "node:buffer";
 function strong(name, password) {
   if (typeof password !== "string" || password.length > 160)
@@ -103,7 +104,7 @@ async function route(req, env) {
       id,
     ).first();
     if (!s) fail("Script not found", 404);
-    if (launch && !s.secure) fail("Use the public raw URL", 404);
+    if (launch && s.secure===1) fail("Private script. Owner must enable client delivery.",403);
     if (!launch && s.secure) fail("Secure raw access is disabled.", 403);
     if (
       launch &&
@@ -111,12 +112,12 @@ async function route(req, env) {
         req.headers.get("Accept")?.includes("text/html"))
     )
       fail("Browser access is disabled. Start from the game.", 403);
-    const v = launch
-      ? {
-          source: `local endpoint = game:GetService("ReplicatedStorage"):WaitForChild("PCS_${id}_${s.revision}", 8)
-assert(endpoint and endpoint:IsA("RemoteFunction"), "This experience needs the current Polymorph server installation")
-return endpoint:InvokeServer()`,
-        }
+    const ticket=token()
+    if(launch){
+      await limit("issue"+ip,50,60)
+      await q("INSERT INTO tickets VALUES(?,?,?,?)",digest(ticket),id,s.revision,now+180).run()
+    }
+    const v=launch?{source:launcher(u.origin,id,s.revision,ticket)}
       : await q(
           "SELECT source FROM scripts WHERE id=? AND revision=?",
           id,
@@ -131,6 +132,36 @@ return endpoint:InvokeServer()`,
     return new Response(v.source, {
       headers: { "Content-Type": "text/plain; charset=utf-8" },
     });
+  }
+  const lease=p.match(/^\/api\/session\/([a-f0-9-]+)$/)
+  if(post&&lease){
+    const sid=lease[1],b=await body(req),player=b.player
+    if(typeof player!=="string"||!/^\d{1,19}$/.test(player))fail("Invalid ID")
+    if(typeof b.session==="string"){
+      const session=digest(b.session)
+      const existing=await q("SELECT l.job,r.kick,r.banned FROM leases l JOIN scripts s ON s.id=l.sid AND s.revision=l.revision JOIN roster r ON r.sid=l.sid AND r.player=l.player AND r.job=l.job WHERE l.sid=? AND l.player=? AND l.session=? AND l.expires>?",sid,player,session,now).first()
+      if(!existing)return json({allowed:false})
+      const allowed=!existing.banned&&existing.kick<=now
+      await env.DB.batch([
+        q("UPDATE leases SET expires=? WHERE sid=? AND player=? AND session=?",allowed?now+50:0,sid,player,session),
+        q("UPDATE roster SET seen=? WHERE sid=? AND player=? AND job=?",allowed?now:0,sid,player,existing.job)
+      ])
+      return json({allowed})
+    }
+    await limit("launch"+ip,40,60)
+    if(typeof b.ticket!=="string"||typeof b.name!=="string"||!/^\w{1,32}$/.test(b.name)||!/^\d{1,19}$/.test(b.place)||typeof b.job!=="string"||!/^[-a-f0-9]{32,40}$/i.test(b.job))fail("Invalid launch")
+    const grant=await q("DELETE FROM tickets WHERE sid=? AND token=? AND expires>? RETURNING revision",sid,digest(b.ticket),now).first()
+    if(!grant)fail("Launch expired",403)
+    const source=await q("SELECT source FROM scripts WHERE id=? AND revision=? AND secure IN (0,2)",sid,grant.revision).first()
+    if(!source)fail("Unavailable",403)
+    const r=await q("INSERT INTO roster(sid,player,name,job,place,seen) VALUES(?,?,?,?,?,?) ON CONFLICT(sid,player) DO UPDATE SET name=excluded.name,job=excluded.job,place=excluded.place,seen=excluded.seen,kick=0 WHERE banned=0 AND kick<=? RETURNING player",sid,player,b.name,b.job,String(b.place),now,now).first()
+    if(!r)fail("Blocked",403)
+    const session=token()
+    await env.DB.batch([
+     q("INSERT OR REPLACE INTO leases VALUES(?,?,?,?,?,?)",sid,player,digest(session),b.job,grant.revision,now+50),
+     q("INSERT OR IGNORE INTO players VALUES(?,?,?)",sid,day,digest(sid+":"+player))
+    ])
+    return json({source:source.source,session})
   }
   const event = p.match(/^\/api\/play\/([a-f0-9-]+)$/);
   if (post && event) {
@@ -305,7 +336,7 @@ return endpoint:InvokeServer()`,
       if (user.reset !== 0) fail("Administrator access required", 403);
       const [stats, trend] = await env.DB.batch([
         q(
-          "SELECT (SELECT count(*) FROM users) AS Accounts,(SELECT count(*) FROM scripts) AS Scripts,(SELECT count(*) FROM scripts WHERE secure=1) AS Secure,(SELECT count(DISTINCT uid) FROM sessions WHERE expires>?) AS SignedIn,(SELECT count(*) FROM roster WHERE seen>? AND banned=0) AS LiveSessions,(SELECT coalesce(sum(hits),0) FROM traffic) AS Requests",
+          "SELECT (SELECT count(*) FROM users) AS Accounts,(SELECT count(*) FROM scripts) AS Scripts,(SELECT count(*) FROM scripts WHERE secure>0) AS Secure,(SELECT count(DISTINCT uid) FROM sessions WHERE expires>?) AS SignedIn,(SELECT count(*) FROM roster WHERE seen>? AND banned=0) AS LiveSessions,(SELECT coalesce(sum(hits),0) FROM traffic) AS Requests",
           now,
           now - 50,
         ),
@@ -322,7 +353,7 @@ return endpoint:InvokeServer()`,
     if (user.reset !== 0) fail("Administrator access required", 403);
     const [stats, trend] = await env.DB.batch([
       q(
-        "SELECT (SELECT count(*) FROM users) AS Accounts,(SELECT count(*) FROM scripts) AS Scripts,(SELECT count(*) FROM scripts WHERE secure=1) AS Secure,(SELECT count(DISTINCT uid) FROM sessions WHERE expires>?) AS SignedIn,(SELECT count(*) FROM roster WHERE seen>? AND banned=0) AS LiveSessions,(SELECT coalesce(sum(hits),0) FROM traffic) AS Requests",
+        "SELECT (SELECT count(*) FROM users) AS Accounts,(SELECT count(*) FROM scripts) AS Scripts,(SELECT count(*) FROM scripts WHERE secure>0) AS Secure,(SELECT count(DISTINCT uid) FROM sessions WHERE expires>?) AS SignedIn,(SELECT count(*) FROM roster WHERE seen>? AND banned=0) AS LiveSessions,(SELECT coalesce(sum(hits),0) FROM traffic) AS Requests",
         now,
         now - 50,
       ),
@@ -485,7 +516,7 @@ return endpoint:InvokeServer()`,
   )
     fail("Enter a title and up to 256 KB of source.");
   const sid = id || crypto.randomUUID();
-  const values = [b.title.trim(), b.source, +b.secure];
+  const values = [b.title.trim(), b.source, b.secure && b.clientDelivery===true?2:+b.secure];
   if (id) {
     const result = await q(
       "UPDATE scripts SET title=?,source=?,secure=?,updated=?,revision=revision+1 WHERE id=? AND uid=? AND revision=?",
@@ -559,7 +590,7 @@ export default {
       "DELETE FROM roster WHERE banned=0 AND seen<unixepoch()-86400",
     ).run();
     await env.DB.batch(
-      ["limits", "tickets", "sessions"].map((t) =>
+      ["limits", "tickets", "leases", "sessions"].map((t) =>
         env.DB.prepare("DELETE FROM " + t + " WHERE expires<=unixepoch()"),
       ),
     );

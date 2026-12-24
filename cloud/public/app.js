@@ -233,12 +233,13 @@ async function editor(s) {
     s ? "Edit script" : "New script",
     '<label>Title<input required name="title" maxlength="80" placeholder="Script name" value="' +
       esc(s?.title || "") +
-      '"></label><label>Visibility<select name="access"><option value="secure">Secure · Server launch</option><option value="public">Public · Anyone with the link</option></select></label><p class="fine" id="privacy"></p><div class="row"><label class="button">Import file<input type="file" id="file" accept=".luau,.lua,.txt" hidden></label><small>Luau · 256 KB maximum</small></div><textarea name="source" required spellcheck="false" aria-label="Source" placeholder="Paste your Luau script here" class="' +
+      '"></label><label>Visibility<select name="access"><option value="secure">Managed · Loadstring only</option><option value="public">Public · Anyone with the link</option></select></label><p class="fine" id="privacy"></p><div class="row"><label class="button">Import file<input type="file" id="file" accept=".luau,.lua,.txt" hidden></label><small>Luau · 256 KB maximum</small></div><textarea name="source" required spellcheck="false" aria-label="Source" placeholder="Paste your Luau script here" class="' +
       (me.settings.wrap ? "wrap" : "") +
       '"></textarea>',
     s ? "Save changes" : "Publish script",
     async (b) => {
-      const secure = b.access === "secure";
+      const secure=b.access==="secure";
+      if(s?.secure===1&&!confirm("This will deliver the script to players, who can save it. Never distribute private keys or server code. Continue?"))return;
       if (
         s?.secure &&
         !secure &&
@@ -250,7 +251,7 @@ async function editor(s) {
       const { id } = await api(s ? endpoint(s) : "scripts", {
         title: b.title,
         source: b.source,
-        secure,
+        secure,clientDelivery:true,
         revision: info.revision,
       });
       await refresh();
@@ -262,13 +263,13 @@ async function editor(s) {
             ? "Raw access is closed. Share this loader with your players."
             : "Anyone with this link can read your source.") +
           "</p><pre>" +
-          (secure ? loader(location.origin + "/run/" + id) : raw(saved)) +
-          '</pre><button type="button" id="launch">Loadstring</button>',
-        secure ? "Copy loadstring" : "Copy raw link",
+          (loader(location.origin + "/run/" + id)) +
+          '</pre><button type="button" id="launch">Control</button>',
+        "Copy loadstring",
         () =>
-          copy(secure ? loader(location.origin + "/run/" + id) : raw(saved)),
+          copy(loader(location.origin + "/run/" + id)),
       );
-      $("#launch").onclick = () => launch(saved);
+      $("#launch").onclick = () => {modal.close();tracking(saved)};
     },
   );
   const form = $("#modal form");
@@ -278,8 +279,8 @@ async function editor(s) {
   access.onchange = () =>
     ($("#privacy").textContent =
       access.value === "secure"
-        ? "Public loader, private source. Only for server code in an experience you manage. Install the server script after saving."
-        : "Anyone with the link can read, copy or run this script.");
+        ? "Raw is closed. Players receive the code on launch and can save it. Never include secrets."
+        : "Raw source is public. Control applies only to launches through the loader.");
   access.onchange();
   $("#file").onchange = (e) =>
     act(null, async () => {
@@ -289,99 +290,11 @@ async function editor(s) {
       form.elements.source.value = await f.text();
     });
 }
-function launch(s) {
-  if (!s.secure) return copy(loader(raw(s)));
-  const text = loader(location.origin + "/run/" + s.id);
-  show(
-    "Share a secure launch",
-    "<p>Anyone in your experience can use this loader. Only your account can read the stored source.</p><pre>" +
-      esc(text) +
-      "</pre><h3>Server setup · version " +
-      s.revision +
-      '</h3><p>Install the downloaded code as a Script in ServerScriptService and publish your experience. Replace the old installation after each edit. Remove it manually to revoke access. The code runs once per player per server session. Use the player parameter and only trusted server code.</p><button id="install" type="button">Download server script</button>',
-    "Copy loadstring",
-    () => copy(text),
-  );
-  $("#install").onclick = (e) =>
-    act(e.target, async () => {
-      if (s.connected) return connect(s);
-      const result = await api(endpoint(s));
-      if (result.revision !== s.revision)
-        throw Error("Version changed. Reopen this script.");
-      const code = `-- Run this Script in ServerScriptService. Only install your own reviewed server code.
-local function onLaunch(player)
-${result.source}
-end
-
-local storage=game:GetService("ReplicatedStorage")
-local name="PCS_${s.id}_${s.revision}"
-assert(not storage:FindFirstChild(name),"Duplicate installation")
-local endpoint=Instance.new("RemoteFunction")
-endpoint.Name=name
-local used={}
-game:GetService("Players").PlayerRemoving:Connect(function(player) used[player]=nil end)
-endpoint.OnServerInvoke=function(player)
-    if used[player] then return false end
-    used[player]=true
-    local ok,err=pcall(onLaunch,player)
-    if not ok then warn(err) end
-    return ok
-end
-endpoint.Parent=storage
-`;
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([code], { type: "text/plain" }));
-      link.download = "PCS-" + s.id + ".server.luau";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    });
+function launch(s){
+ if(s.secure===1)return note("Private script. Review and save as Managed first.")
+ return copy(loader(location.origin+"/run/"+s.id))
 }
-function tracking(s) {
-  if (s.connected && s.secure) {
-    selection = s.id;
-    tab = "Control";
-    render();
-    return;
-  }
-  show(
-    "Player analytics",
-    "<p>Report a player when your server actually delivers the script. Keep the reporting key in server-only code. Inform players before collecting usage data.</p><p>We store a script-specific pseudonym and UTC date. Rotating the key starts a new player identity series.</p>" +
-      (s.connected
-        ? '<button type="button" id="disable">Stop reporting</button>'
-        : ""),
-    s.connected ? "Rotate key" : "Enable reporting",
-    async () => {
-      const { key } = await api(endpoint(s) + "/tracking", {});
-      s.connected = 1;
-      snippet(
-        "Server integration",
-        `local Http = game:GetService("HttpService")
-local function reportUse(player)
-    local response = Http:RequestAsync({
-        Url = "${location.origin}/api/play/${s.id}",
-        Method = "POST",
-        Headers = {
-            ["Content-Type"] = "application/json",
-            Authorization = "Bearer ${key}",
-        },
-        Body = Http:JSONEncode({userId = player.UserId}),
-    })
-    return response.Success
-end
-return reportUse`,
-        "Store this module on the server. Call it with a Player on verified use. Enable HTTP requests and handle failures with pcall. The key is shown once.",
-      );
-    },
-  );
-  if ($("#disable"))
-    $("#disable").onclick = (e) =>
-      act(e.target, async () => {
-        await api(endpoint(s) + "/disable", {});
-        s.connected = 0;
-        modal.close();
-        note("Reporting stopped");
-      });
-}
+function tracking(s){selection=s.id;tab="Control";render()}
 function scripts() {
   header(
     me.scripts.length + " / 100 scripts",
@@ -407,7 +320,7 @@ function scripts() {
             '"><div><div class="row"><h3>' +
             esc(s.title) +
             '</h3><span class="badge">' +
-            (s.secure ? "Secure" : "Public") +
+            (s.secure===1?"Private":s.secure?"Managed":"Public") +
             "</span></div><small>v" +
             s.revision +
             " · Updated " +
@@ -501,7 +414,7 @@ async function analytics() {
   ui.insertAdjacentHTML(
     "beforeend",
     '<div class="row"><select id="range" aria-label="Period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>' +
-      (s ? '<button id="track">Player reporting</button>' : "") +
+      (s ? '<button id="track">Control</button>' : "") +
       '</div><div id="stats">Loading…</div>',
   );
   $("#range").value = days;
@@ -544,9 +457,9 @@ async function analytics() {
         (r) => "<tr>" + r.map((v) => "<td>" + v + "</td>").join("") + "</tr>",
       )
       .join("") +
-    '</tbody></table></details></div><p class="fine">Requests count raw and loader downloads, including your own. Players require server reporting. ' +
+    '</tbody></table></details></div><p class="fine">Requests count raw and loader downloads, including your own. Players are counted from accepted loader sessions. ' +
     (s
-      ? "Use Player reporting to connect your game."
+      ? "Player identities are client-reported."
       : "Choose a script to connect it. A player using two scripts counts once for each script.") +
     "</p>";
   function chart() {
@@ -745,127 +658,25 @@ async function siteReport() {
       "</tbody></table></section>",
   );
 }
-function saveFile(filename, body) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([body], { type: "text/plain" }));
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-function connect(s) {
-  show(
-    "Connect your game",
-    "<p>Only install this in an experience you operate. Enable HTTP requests and disclose that player IDs, usernames and server locations are sent for moderation. Active records expire within two days. Bans persist until lifted.</p><p>" +
-      (s.secure
-        ? "Replace your previous server installation. Each launch checks access before calling your private code."
-        : "Install as a ModuleScript called PCSControl in ServerScriptService. Call the module from a server script when delivering access. A public raw link cannot enforce a ban.") +
-      "</p>" +
-      (s.connected
-        ? '<p class="danger">This replaces the current reporting key. Republish every connected server.</p>'
-        : ""),
-    s.connected ? "Replace and download" : "Connect and download",
-    async () => {
-      const data = await api(endpoint(s));
-      if (data.revision !== s.revision)
-        throw Error("Refresh before connecting.");
-      const { key } = await api(endpoint(s) + "/tracking", {});
-      const code = `-- Server only. Keep the reporting key out of replicated objects.
-local Players=game:GetService("Players")
-local Http=game:GetService("HttpService")
-local active={}
-local function report(list)
- local entries={}
- for _,p in ipairs(list) do
-  table.insert(entries,{id=tostring(p.UserId),name=p.Name})
- end
- local response=Http:RequestAsync({
-   Url="${location.origin}/api/play/${s.id}",Method="POST",
-   Headers={["Content-Type"]="application/json",Authorization="Bearer ${key}"},
-   Body=Http:JSONEncode({job=game.JobId,place=tostring(game.PlaceId),players=entries})
- })
- assert(response.Success,"Reporting failed")
- local remove=Http:JSONDecode(response.Body).remove
- for _,entry in ipairs(remove) do
-  local p=Players:GetPlayerByUserId(tonumber(entry.player))
-  if p and table.find(list,p) then
-   active[p]=nil
-   p:Kick(entry.banned==1 and "Access revoked by the experience administrator." or "Disconnected by the experience administrator.")
-  end
- end
- return #remove==0
-end
-Players.PlayerRemoving:Connect(function(p) active[p]=nil end)
-task.spawn(function()
- while task.wait(15) do
-  local batch={}
-  for p,ready in pairs(active) do
-   if ready and p.Parent==Players then table.insert(batch,p) end
-   if #batch==100 then pcall(report,batch) batch={} end
-  end
-  if #batch>0 then pcall(report,batch) end
- end
-end)
-local function admit(p)
- if active[p]~=nil or p.Parent~=Players then return false end
- active[p]=false
- local ok,allowed=pcall(report,{p})
- if not ok or not allowed or p.Parent~=Players then
-  task.delay(10,function() if active[p]==false then active[p]=nil end end)
-  return false
- end
- active[p]=true
- return true
-end
-`;
-      const server = s.secure
-        ? `local function launch(player)
-${data.source}
-end
-local storage=game:GetService("ReplicatedStorage")
-local remote=Instance.new("RemoteFunction")
-remote.Name="PCS_${s.id}_${s.revision}"
-assert(not storage:FindFirstChild(remote.Name),"Remove the old installation")
-remote.OnServerInvoke=function(player)
- if not admit(player) then return false end
- local ok,why=pcall(launch,player)
- if not ok then warn(why) end
- return ok
-end
-remote.Parent=storage`
-        : "return admit";
-      saveFile(s.secure ? "PCS.server.luau" : "PCSControl.luau", code + server);
-      s.connected = 1;
-      show(
-        "Install the download",
-        "<p>" +
-          (s.secure
-            ? "Place the downloaded Script in ServerScriptService. Remove earlier versions."
-            : "Add the downloaded ModuleScript to ServerScriptService as PCSControl. Call this from your server before granting access.</p><pre>local admit = require(game.ServerScriptService.PCSControl)\nif not admit(player) then return end</pre><p>") +
-          " Publish the experience and test on a live server. Control updates every 15 seconds.</p>",
-      );
-      render();
-    },
-  );
-}
 async function control() {
   const current = view;
   if (!selection) selection = me.scripts[0]?.id || "";
-  header("Moderate connected servers", selector());
+  header("Manage loader sessions", selector());
   $("#select").options[0].remove();
   picker();
   const s = me.scripts.find((x) => x.id === selection);
   if (!s) {
     ui.insertAdjacentHTML(
       "beforeend",
-      '<div class="panel empty">Create a script before connecting a game.</div>',
+      '<div class="panel empty">Publish a script to manage sessions.</div>',
     );
     return;
   }
   ui.insertAdjacentHTML(
     "beforeend",
-    '<div class="row"><button id="connect" class="primary">Server setup</button><button id="sync">Refresh</button><small id="syncTime"></small></div><p class="fine">Only players checked by your game server appear here. Kick disconnects the current session. Ban blocks future launches through this integration.</p><section class="panel"><h2>Live players</h2><div id="online"></div></section><section class="panel"><h2>Banned players</h2><div id="blocked"></div></section>',
+    '<div class="row"><button id="connect" class="primary">Copy loadstring</button><button id="sync">Refresh</button><small id="syncTime"></small></div><p class="fine">Client-reported sessions refresh every 15 seconds. End session stops the managed runner. Return a cleanup function to remove UI and events. Ban denies future loader launches for the reported ID.</p><section class="panel"><h2>Live players</h2><div id="online"></div></section><section class="panel"><h2>Banned players</h2><div id="blocked"></div></section>',
   );
-  $("#connect").onclick = () => connect(s);
+  $("#connect").onclick = () => launch(s);
   let busy = false;
   async function sync() {
     if (view !== current || busy) return;
@@ -895,13 +706,13 @@ async function control() {
                     "&amp;gameInstanceId=" +
                     r.job +
                     '">Join ↗</a><button data-cmd="kick" ' +
-                    (r.kick > now ? "disabled>Queued" : ">Kick") +
+                    (r.kick > now ? "disabled>Queued" : ">End session") +
                     '</button><button class="danger" data-cmd="ban">Ban</button>') +
                 "</div></article>",
             )
             .join("") ||
           "<p>" +
-            (banned ? "No active bans." : "No recent game reports.") +
+            (banned ? "No active bans." : "No active sessions.") +
             "</p>";
         const people = rows.filter((r) => r.banned === banned);
         target.querySelectorAll("article").forEach((el, i) => {
@@ -913,7 +724,7 @@ async function control() {
                   b.textContent + " " + r.name + "?",
                   "<p>This applies to " +
                     esc(s.title) +
-                    " in connected game servers.</p>",
+                    " through the loader.</p>",
                   b.textContent,
                   async () => {
                     await api(endpoint(s) + "/control", {

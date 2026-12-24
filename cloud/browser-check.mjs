@@ -23,8 +23,6 @@ try {
   await page.fill("[name=source]", 'print("Hello")');
   await page.click("#modal .primary");
   await page.waitForSelector("#launch");
-  await page.click("#launch");
-  await page.waitForSelector("#install");
   await page.waitForSelector("pre:text('loadstring')");
   await page.click("#cancel");
   await page.click("#list button:text('Analytics')");
@@ -42,13 +40,6 @@ try {
       tab,
     );
   }
-  await page.click("#connect");
-  const download = page.waitForEvent("download");
-  await page.click("#modal .primary");
-  const file = await download;
-  const { execFileSync } = await import("node:child_process");
-  execFileSync("luau-compile", ["--null", await file.path()]);
-  await page.click("#cancel");
   await page.click("#logout");
   await page.waitForSelector("#landing:visible, #auth:visible");
   console.log("Browser flow passed");
