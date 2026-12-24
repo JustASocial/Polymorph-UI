@@ -8,9 +8,11 @@ A single Luau file for Roblox settings panels. Put tabs on the side, top or bott
 
 [Lighting and weather](docs/appearance.md#shaders) · [Cursor trails](docs/appearance.md#pointers-and-trails) · [Header actions and widgets](docs/appearance.md#header-and-sidebar)
 
+[Website](https://polymorph-ui.jpjgho.workers.dev/) · [Rebuilder](https://polymorph-ui.jpjgho.workers.dev/#rebuilder) · [Interactive controls](https://polymorph-ui.jpjgho.workers.dev/#elements) · [Minis](https://github.com/JustASocial/Polymorph-Minis) · [AI skill](skills/polymorph-ui/SKILL.md)
+
 ## Run the example
 
-In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. The game keeps its mouse lock by default. In first-person games, enabling **Appearance → Unlock cursor while open** frees the pointer until the window is minimized. Hold the right mouse button for camera control. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.
+In a Luau host that provides client-side `loadstring` and `game:HttpGet`, this opens the English showcase. Use the sidebar search to jump to a control or page. The window releases the mouse lock by default. Turn off **Appearance → Unlock cursor while open** to keep the game’s lock. Use the menu beside the title to hide the tabs in any layout. Hold the right mouse button for camera control. The default scale is 110%. Phones keep the horizontal window and scale it to fit the safe area.
 
 ```lua
 local window = assert(loadstring(game:HttpGet(
@@ -20,7 +22,6 @@ local window = assert(loadstring(game:HttpGet(
 
 The example fetches the current library from `main`. Review the code before running it. For a fixed version, keep a local copy of [Polymorph.luau](Polymorph.luau) or use a commit hash in the URL.
 
-**Roblox Studio** — Put the contents of `Polymorph.luau` into a ModuleScript named `Polymorph` in ReplicatedStorage. In a LocalScript, use `local UI = require(game.ReplicatedStorage.Polymorph)` in place of the loader. Standard LocalScripts do not provide the filesystem functions or HTTP loader used by the standalone example.
 
 ## Build a window
 

@@ -2856,10 +2856,83 @@ modules["Components.Dialog"] = function()
                 item.Root.Position = px(16, y)
                 return item
             end
+            if not (menu or popup or tip or drawer or gate or o.Build) then
+                local actions = o.Buttons or { { Title = "OK" } }
+                local danger = false
+                for _, entry in actions do
+                    if entry.Variant == "Destructive" then danger = true end
+                end
+                local icon = t.box(body, if danger then "Error" else "Tonal", 14, px(44, 44), px(21, 21))
+                UI.centered(
+                    t.icon(
+                        icon,
+                        o.Icon or (if danger then "gravity:trash-bin" else "info"),
+                        nil,
+                        23,
+                        if danger then "Coral" else "Primary"
+                    )
+                )
+                local title = t.text(body, o.Title or "Confirm", d(1, -124, 0, 29), px(79, 20), "Text", 19, true)
+                local text = t.text(body, o.Desc or o.Content or "", d(1, -103, 1, -120), px(79, 52), "Sub", 14)
+                text.TextWrapped = true
+                text.TextYAlignment = Enum.TextYAlignment.Top
+                if o.Dismiss ~= false then
+                    t.iconButton(body, "close", d(1, -44, 0, 18), 28, function()
+                        pop:Close()
+                    end, "Sub")
+                end
+                local n = math.max(1, #actions)
+                local footer = t.box(body, nil, nil, d(1, -40, 0, 40), d(0, 20, 1, -60))
+                for i, item in actions do
+                    local red = item.Variant == "Destructive"
+                    local primary = i == n
+                    local button, label = t.button(
+                        footer,
+                        item.Title,
+                        if red then (if primary then "Coral" else "Error") elseif primary then "Primary" else "High",
+                        if red then (if primary then "Black" else "Coral") elseif primary then "Ink" else "Text",
+                        13,
+                        d(1 / n, -8 * (n - 1) / n, 1, 0),
+                        d((i - 1) / n, 8 * (i - 1) / n, 0, 0),
+                        function()
+                            if pop.closed or pop.busy then return end
+                            if item.Callback then
+                                pop.busy = true
+                                local ok, result, msg = pcall(item.Callback)
+                                pop.busy = false
+                                if pop.closed or c.dead then return end
+                                if not ok or result == false then
+                                    if msg or not ok then
+                                        text.Text = if ok
+                                            then tostring(msg)
+                                            else "Action failed. Please try again."
+                                        t.bind(text, "TextColor3", "Coral")
+                                    end
+                                    return
+                                end
+                            end
+                            pop:Close()
+                        end
+                    )
+                    label.TextScaled = true
+                    UI.create("UITextSizeConstraint", label, { MinTextSize = 10, MaxTextSize = 14 })
+                    if i == 1 then pop.focus = button end
+                end
+                return
+            end
             if menu then
                 for i, item in o.Items or {} do
                     local btn = t.box(body, nil, 13, d(1, -16, 0, 34), px(8, 8 + (i - 1) * 35), "TextButton")
-                    t.text(btn, item.Title, d(0.65, -10, 1, 0), px(10, 0), item.Color or "Text", 14)
+                    if item.Icon then t.icon(btn, item.Icon, px(10, 9), 16, "Primary") end
+                    local prefix = if item.Icon then 35 else 12
+                    t.text(
+                        btn,
+                        item.Title,
+                        d(if item.Shortcut then 0.66 else 1, -prefix - 6, 1, 0),
+                        px(prefix, 0),
+                        item.Color or "Text",
+                        14
+                    )
                     t.text(
                         btn,
                         item.Shortcut or "",
@@ -2971,7 +3044,7 @@ modules["Components.Dialog"] = function()
                         end,
                     }, 44 + (i - 1) * 40, 39)
                 end
-                t.button(body, "Apply", "Tonal", "Text", "Pill", d(1, -32, 0, 34), d(0, 16, 1, -47), function()
+                t.button(body, "Apply", "Primary", "Ink", 12, d(1, -32, 0, 36), d(0, 16, 1, -50), function()
                     c:Emit(values)
                     pop:Close()
                 end)
@@ -3029,8 +3102,8 @@ modules["Components.Dialog"] = function()
                 elseif gate then 294
                 elseif drawer then 410
                 elseif menu then 16 + #(o.Items or {}) * 35
-                elseif popup then 102 + #(o.Items or {}) * 40
-                else 164
+                elseif popup then 109 + #(o.Items or {}) * 40
+                else (if o.Build then 164 else 184)
             local mode = if tip
                 then "tooltip"
                 elseif drawer then "drawer"
@@ -3039,11 +3112,12 @@ modules["Components.Dialog"] = function()
             self.value = true
             self:Show(anchor, {
                 Kind = mode,
+                CenterOn = o.Window and o.Window.Root,
                 Edge = o.Edge,
                 Point = point,
                 Width = o.Width or (if menu then 210 elseif popup or tip then 285 else 396),
                 Height = o.PanelHeight or h,
-                Radius = if tip or menu then 16 else 22,
+                Radius = o.Radius or (if tip or menu then 14 else 21),
                 Pool = if tip then "Tooltip" else nil,
                 OnClosing = function()
                     self.value = false
@@ -5207,12 +5281,12 @@ modules["Components.Notification"] = function()
         local snack = o.Kind == "Snackbar"
         local label
         local function launch()
-            local h = if snack then 46 else 78
+            local h = if snack then 54 else 96
             c:Show(root, {
                 Kind = "toast",
                 Pool = o.Kind,
                 Radius = 14,
-                Width = o.Width or 324,
+                Width = o.Width or 346,
                 Height = h,
                 OnClosed = function()
                     if o.OnClosed then o.OnClosed() end
@@ -5220,23 +5294,45 @@ modules["Components.Notification"] = function()
                 end,
             }, function(body, t, pop)
                 local act = o.Action
-                t.icon(body, o.Icon or "check", px(13, if snack then 14 else 15), 18, o.IconColor or "Mint")
-                label = t.text(body, c.value, d(1, if act then -160 else -81, 0, 22), px(39, 12), "Text", 14, true)
+                local badge = t.box(body, "Tonal", 10, px(30, 30), px(12, 12))
+                UI.centered(
+                    t.icon(badge, o.Icon or (if snack then "check" else "info"), nil, 17, o.IconColor or "Primary")
+                )
+                label = t.text(
+                    body,
+                    c.value,
+                    d(1, if act then -174 else -98, 0, 22),
+                    px(52, if snack then 16 else 12),
+                    "Text",
+                    14,
+                    true
+                )
                 if not snack then
-                    t.text(body, o.Content or o.Desc or "", d(1, -53, 0, 19), px(39, 33), "Sub", 13)
+                    local desc = t.text(body, o.Content or o.Desc or "", d(1, -68, 0, 39), px(52, 35), "Sub", 13)
+                    desc.TextWrapped = true
+                    desc.TextYAlignment = Enum.TextYAlignment.Top
                 end
-                t.iconButton(body, "close", d(1, -35, 0, 8), 29, function()
+                t.iconButton(body, "close", d(1, -40, 0, if snack then 12 else 9), 29, function()
                     pop:Close()
                 end, "Sub")
                 if act then
-                    t.button(body, act.Title, nil, "Primary", "Pill", px(77, 28), d(1, -112, 0, 9), function()
-                        pop:Close()
-                        act.Callback()
-                    end)
+                    t.button(
+                        body,
+                        act.Title,
+                        nil,
+                        "Primary",
+                        "Pill",
+                        px(77, 28),
+                        d(1, -119, 0, if snack then 13 else 9),
+                        function()
+                            pop:Close()
+                            act.Callback()
+                        end
+                    )
                 end
                 local duration = o.Duration or 4
                 if duration > 0 then
-                    local bar = t.box(body, "Line", 2, d(1, -26, 0, 3), d(0, 13, 1, if snack then -5 else -12))
+                    local bar = t.box(body, "Line", 2, d(1, -26, 0, 3), d(0, 13, 1, if snack then -6 else -12))
                     local fill = t.box(bar, "Primary", 2)
                     local elapsed = 0
                     local scheduler = Scheduler.new(function(dt)
@@ -8715,6 +8811,7 @@ modules["Core.ConfigManager"] = function()
             holidayDecorations = self.window.options.HolidayDecorations ~= false,
             tempo = Motion.tempo,
             reduced = Motion.reduced,
+            navHidden = self.window.navHidden,
             layout = self.window.layout,
             tab = self.window.selected and self.window.selected.Title,
             sidebar = self.window.collapsed,
@@ -8811,6 +8908,7 @@ modules["Core.ConfigManager"] = function()
         if type(doc.sidebar) == "boolean" then
             self.window:Collapse(self.window.mobile or self.window.layout ~= "Side" or doc.sidebar)
         end
+        if type(doc.navHidden) == "boolean" then self.window:SetNavigationVisible(not doc.navHidden) end
         if doc.tab and not self.window.options.KeepCurrentTab then self.window:SelectTab(doc.tab) end
         if doc.split then
             self.window:Split(doc.split, doc.ratio)
@@ -9189,6 +9287,30 @@ modules["Core.Cursor"] = function()
             end
             if border > 0 then trace(edge, t + border * 2, 1) end
             trace(ink, t, 2)
+            if o.Style == "Arrow" and o.Fill ~= false then
+                local steps = math.max(24, math.ceil(n))
+                for j = 0, steps - 1 do
+                    local y = (j + 0.5) / steps
+                    local cross = {}
+                    for i, a in outline do
+                        local b = outline[i % #outline + 1]
+                        if (a[2] <= y) ~= (b[2] <= y) then
+                            table.insert(cross, a[1] + (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]))
+                        end
+                    end
+                    table.sort(cross)
+                    for i = 1, #cross - 1, 2 do
+                        local span = u.box(
+                            root,
+                            ink,
+                            nil,
+                            unit(cross[i + 1] - cross[i], 1.45 / steps),
+                            unit(cross[i], y - 0.6 / steps)
+                        )
+                        span.ZIndex = 2
+                    end
+                end
+            end
         else
             local function path(pts, closed)
                 local points = {}
@@ -9339,14 +9461,25 @@ modules["Core.Cursor"] = function()
             return game:GetService("CoreGui"):GetGuiObjectsAtPosition(point.X, point.Y)
         end)
         if not ok then
-            local chat = game:GetService("TextChatService"):FindFirstChildOfClass("ChatWindowConfiguration")
-            return chat and chat.Enabled and point.X < 485 and point.Y < 255
+            local known, active = pcall(function()
+                return game:GetService("StarterGui"):GetCore("ChatActive")
+            end)
+            return known and active and point.X < 485 and point.Y < 255
         end
         local cam = workspace.CurrentCamera
         for _, v in objects do
             local s = v:FindFirstAncestorOfClass("ScreenGui")
             if s and s.Enabled then
-                if s.Name == "ExperienceChat" or s.Name == "PlayerList" then return true end
+                if s.Name == "ExperienceChat" then
+                    local known, active = pcall(function()
+                        return game:GetService("StarterGui"):GetCore("ChatActive")
+                    end)
+                    if known then
+                        if active then return true end
+                        continue
+                    end
+                    if v.Name == "appLayout" then continue end
+                end
                 if
                     cam
                     and v.AbsoluteSize.X < cam.ViewportSize.X * 0.95
@@ -9363,6 +9496,34 @@ modules["Core.Cursor"] = function()
         local root, press, image = draw(scope, w, o)
 
         trail(scope, w, o, root)
+        local u = UI.new(scope, w.options)
+        local badge = u.box(root, "Surface", 999, px(12, 12), UI.d(1, -6, 1, -7))
+        badge.ZIndex = 4
+        badge.Visible = false
+        local dot = UI.centered(u.box(badge, "Primary", 999, px(6, 6)))
+        local left, right, hover, wheel = false, false, false, 0
+        local function state()
+            local key = if right
+                then "RightClick"
+                elseif left then "Holding"
+                elseif wheel ~= 0 then "Scroll"
+                elseif hover then "Hover"
+                else "Idle"
+            if key == root:GetAttribute("State") then return end
+            root:SetAttribute("State", key)
+            badge.Visible = o.Style ~= "System" and o.States ~= false and key ~= "Idle"
+            if o.Style == "System" or o.States == false then return end
+            press(
+                if left
+                    then o.PressScale
+                    elseif right then 0.91
+                    elseif wheel ~= 0 then 1.13
+                    elseif hover then 1.08
+                    else 1
+            )
+            u.bind(dot, "BackgroundColor3", if right then "Coral" elseif left then "Mint" else "Primary")
+            dot.Size = if key == "Scroll" then px(3, 8) elseif key == "Holding" then px(8, 8) else px(6, 6)
+        end
         local focused, pointing = true, isPointer(Input:GetLastInputType())
         local saved
         local function release()
@@ -9371,12 +9532,18 @@ modules["Core.Cursor"] = function()
                 return
             end
             if owner ~= root then return end
+            left = false
+            right = false
+            wheel = 0
+            hover = false
+            if not scope.dead then state() end
             owner = nil
             if Input.MouseBehavior == Enum.MouseBehavior.Default then
-                Input.MouseIconEnabled = root:GetAttribute("NativeVisible")
+                Input.MouseIconEnabled = not w.opened or root:GetAttribute("NativeVisible")
                 lastNative = nil
             else
                 lastNative = root:GetAttribute("NativeVisible")
+                if lastNative then Input.MouseIconEnabled = true end
             end
             if not scope.dead then
                 root.Visible = false
@@ -9389,6 +9556,7 @@ modules["Core.Cursor"] = function()
             if
                 scope.dead
                 or w.dead
+                or not w.screen.Parent
                 or suspended()
                 or not focused
                 or not pointing
@@ -9417,6 +9585,17 @@ modules["Core.Cursor"] = function()
                 release()
                 return
             end
+            hover = false
+            if o.Style ~= "System" and o.States ~= false then
+                for _, v in game.Players.LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(point.X, point.Y) do
+                    if v:IsDescendantOf(root) then continue end
+                    if v:IsA("GuiButton") or v:IsA("TextBox") then
+                        hover = v.Active and v.Interactable
+                        break
+                    end
+                end
+            end
+            state()
             local localPoint = point - w.screen.AbsolutePosition + o.Offset
             root.Position = px(math.round(localPoint.X), math.round(localPoint.Y))
             if o.Style == "System" then
@@ -9443,16 +9622,38 @@ modules["Core.Cursor"] = function()
             render(Input:GetMouseLocation() - Gui:GetGuiInset())
         end
         scope:Connect(Input.InputChanged, function(i)
-            if i.UserInputType == mouse.MouseMovement then
+            if i.UserInputType == mouse.MouseWheel and owner == root then
+                wheel = i.Position.Z
+                state()
+                scope:Give(
+                    task.delay(0.24, function()
+                        wheel = 0
+                        state()
+                    end),
+                    "scroll"
+                )
+            elseif i.UserInputType == mouse.MouseMovement then
                 pointing = true
                 render(Vector2.new(i.Position.X, i.Position.Y))
             end
         end)
         scope:Connect(Input.InputBegan, function(i)
-            if i.UserInputType == mouse.MouseButton1 and owner == root then press(o.PressScale) end
+            if owner == root then
+                if i.UserInputType == mouse.MouseButton1 then
+                    left = true
+                elseif i.UserInputType == mouse.MouseButton2 then
+                    right = true
+                end
+                state()
+            end
         end)
         scope:Connect(Input.InputEnded, function(i)
-            if i.UserInputType == mouse.MouseButton1 and owner == root then press(1) end
+            if i.UserInputType == mouse.MouseButton1 then
+                left = false
+            elseif i.UserInputType == mouse.MouseButton2 then
+                right = false
+            end
+            state()
         end)
         scope:Connect(Input.LastInputTypeChanged, function(kind)
             if kind ~= mouse.Keyboard then
@@ -9504,7 +9705,24 @@ modules["Core.Cursor"] = function()
                     and (w.gated == true or (w.opened == true and w.Root.Visible))
             )
         end
-        w.syncMouse = sync
+        w.syncMouse = function()
+            sync()
+            if refresh and not w.dead then refresh() end
+            if
+                not w.opened
+                and not w.gated
+                and focused
+                and pointer
+                and Input.MouseEnabled
+                and Input.MouseBehavior == Enum.MouseBehavior.Default
+            then
+                if owner then
+                    owner:SetAttribute("NativeVisible", true)
+                else
+                    Input.MouseIconEnabled = true
+                end
+            end
+        end
         function w:SetUnlockCursorWhenOpen(value)
             self.UnlockCursorWhenOpen = value == true
             sync()
@@ -9526,7 +9744,7 @@ modules["Core.Cursor"] = function()
         w.m:Connect(Gui:GetPropertyChangedSignal("MenuIsOpen"), sync)
         w.m:Connect(Input:GetPropertyChangedSignal("MouseEnabled"), sync)
         w.m:Connect(w.Root:GetPropertyChangedSignal("Visible"), sync)
-        w.m:Connect(w.screen:GetPropertyChangedSignal("Enabled"), sync)
+        w.m:Connect(w.screen:GetPropertyChangedSignal("Enabled"), w.syncMouse)
         w.m:Connect(w.screen:GetAttributeChangedSignal("Sampling"), sync)
         w.m:Connect(w.screen.AncestryChanged, sync)
         w.m:Give(function()
@@ -9535,7 +9753,7 @@ modules["Core.Cursor"] = function()
         local initial = w.options.UnlockCursorWhenOpen
         if initial == nil then initial = w.options.MouseOverride end
         if initial == nil then initial = w.options.mouseOverride end
-        w:SetUnlockCursorWhenOpen(initial == true)
+        w:SetUnlockCursorWhenOpen(initial ~= false)
         function w:SetCursor(value)
             if self.dead then return end
             self.m:Remove("cursor")
@@ -11423,7 +11641,20 @@ modules["Core.LocalWear"] = function()
             local pivot = rig:FindFirstChild("HumanoidRootPart")
             local human = rig:FindFirstChildOfClass("Humanoid")
             assert(pivot and human, "Outfit rig unavailable")
+            human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+            human.AutoRotate = false
+            human.EvaluateStateMachine = false
             local clips, parts, original = {}, {}, {}
+            local function isolate(v)
+                if not v:IsA("BasePart") then return end
+                v.CanCollide = false
+                v.CanQuery = false
+                v.CanTouch = false
+                v.Massless = true
+                v.Anchored = v == pivot
+                table.insert(parts, v)
+            end
+            scope:Connect(rig.DescendantAdded, isolate)
             for _, v in rig:GetDescendants() do
                 if v:IsA("BaseScript") then
                     v.Disabled = true
@@ -11431,24 +11662,28 @@ modules["Core.LocalWear"] = function()
                     local key = v.Parent.Name:lower()
                     if not clips[key] or v.Name == "Animation1" then clips[key] = v end
                 elseif v:IsA("BasePart") then
-                    v.CanCollide = false
-                    v.CanQuery = false
-                    v.CanTouch = false
-                    v.Massless = true
-                    v.Anchored = v == pivot
-                    table.insert(parts, v)
+                    isolate(v)
                 end
             end
-            human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-            human.AutoRotate = false
-            human.EvaluateStateMachine = false
             rig.PrimaryPart = pivot
             local function place()
                 local shift = human.HipHeight - humanoid.HipHeight + (pivot.Size.Y - root.Size.Y) * 0.5
                 pivot.CFrame = root.CFrame * CFrame.new(0, shift, 0)
             end
             place()
-            rig.Parent = workspace
+            -- Keep the display rig out of the character's physics world.
+            local world = scope:Give(Instance.new("WorldModel"))
+            world.Name = "PolymorphDressingRoom"
+            rig.Parent = world
+            world.Parent = workspace
+            human:ChangeState(Enum.HumanoidStateType.Physics)
+            local function beforePhysics()
+                for _, part in parts do
+                    if part.Parent and part.CanCollide then part.CanCollide = false end
+                end
+            end
+            beforePhysics()
+            scope:Connect(Run.PreSimulation, beforePhysics)
             local animator = human:FindFirstChildOfClass("Animator") or Instance.new("Animator", human)
             local loaded = {}
             local function animation(key)
@@ -11902,12 +12137,20 @@ modules["Core.Navigation"] = function()
                 end
             end
         end
+        w.navHidden = w.options.NavigationVisible == false
+        function w:SetNavigationVisible(visible)
+            self.navHidden = not visible
+            band.Visible = visible and self.layout ~= "Side"
+            self:Collapse(self.layout ~= "Side" or self.navHidden)
+            self:UpdatePanels()
+            self:UpdateNavigation(true)
+        end
         function w:SetLayout(layout)
             assert(layout == "Side" or layout == "Top" or layout == "Bottom", "Unknown layout")
             self.layout = layout
             local top = layout ~= "Side"
             band.Position = if layout == "Bottom" then d(0, 0, 1, -47) else px(0, 61)
-            band.Visible = top
+            band.Visible = top and not self.navHidden
             local nav = if top then list else self.nav
             for i, tab in self.tabs do
                 local button = tab.button
@@ -11917,7 +12160,9 @@ modules["Core.Navigation"] = function()
                 button.Size = if top then px(tabWidth - 4, 32) else d(1, -5, 0, 30)
             end
             list.CanvasSize = px(#self.tabs * tabWidth, 0)
-            self:Collapse(if top then true else self.mobile or self.options.SidebarCollapsed == true)
+            self:Collapse(
+                if top or self.navHidden then true else self.mobile or self.options.SidebarCollapsed == true
+            )
             self:UpdatePanels()
             self:UpdateNavigation(true)
         end
@@ -12384,9 +12629,24 @@ modules["Core.OverlayPortal"] = function()
         local holder = u.box(layer, nil, nil)
         holder.ZIndex = 2
         local zoom = UI.create("UIScale", holder, { Scale = 1 })
-        local content = u.box(holder, "High", opt.Radius or "Modal", nil, nil, nil, opt.Pool)
+        local content = u.box(
+            holder,
+            opt.Surface or (if modal or toast or kind == "menu" then "Card" else "High"),
+            opt.Radius or "Modal",
+            nil,
+            nil,
+            nil,
+            opt.Pool
+        )
         pop.body = content
-        u.stroke(content, "Line")
+        local edge = u.stroke(content, "Sub", 1)
+        edge.Transparency = 0.86
+        if not passive then
+            local pad = u.box(content, nil, opt.Radius or "Modal", nil, nil, "TextButton")
+            pad.Name = "InputShield"
+            pad.ZIndex = 0
+            pad.Selectable = false
+        end
         local group
         local opacity = 0
         local progress = 0
@@ -12411,7 +12671,7 @@ modules["Core.OverlayPortal"] = function()
             fit = math.max(0.01, math.min(fit, (bounds.X - 12) / w))
             holder.Size = px(w, h)
             local k = if Motion.reduced then 1 else progress
-            zoom.Scale = fit * (if drawer then 1 else 0.94 + 0.06 * k)
+            zoom.Scale = fit * (if drawer or modal then 1 else 0.975 + 0.025 * k)
             if drawer then
                 if opt.Edge == "Bottom" then
                     holder.AnchorPoint = Vector2.new(0.5, 1)
@@ -12424,7 +12684,16 @@ modules["Core.OverlayPortal"] = function()
                 holder.AnchorPoint = Vector2.one
                 holder.Position = d(1, -18, 1, -bottom + (1 - k) * 14)
             elseif modal then
-                UI.centered(holder)
+                holder.AnchorPoint = UI.center
+                local focus = opt.CenterOn
+                local p = if focus and focus.Parent
+                    then focus.AbsolutePosition - layer.AbsolutePosition + focus.AbsoluteSize * 0.5
+                    else bounds * 0.5
+                local x, y = w * fit * 0.5 + 6, h * fit * 0.5 + 6
+                holder.Position = px(
+                    math.round(math.clamp(p.X, x, math.max(x, bounds.X - x))),
+                    math.round(math.clamp(p.Y, y, math.max(y, bounds.Y - y)) + (1 - k) * 16)
+                )
             else
                 local a = anchor.AbsolutePosition - layer.AbsolutePosition
                 local x = if opt.Point then opt.Point.X - layer.AbsolutePosition.X else a.X
@@ -12468,7 +12737,7 @@ modules["Core.OverlayPortal"] = function()
         local fade = Motion.value(m, 0, if modal then "overlay" else "fade", function(x)
             opacity = x
             if group then group.GroupTransparency = 1 - x end
-            if modal and scrim then scrim.BackgroundTransparency = 1 - 0.5 * x end
+            if modal and scrim then scrim.BackgroundTransparency = 1 - 0.56 * x end
             if x == 1 and group and not pop.closed then
                 content.Parent = holder
                 content.Size = UI.full
@@ -12488,7 +12757,7 @@ modules["Core.OverlayPortal"] = function()
             end
         )
         function pop:Close()
-            if self.closed or m.dead then return end
+            if self.closed or m.dead or self.busy then return end
             self.closed = true
             layer.Interactable = false
             remove(stack, self)
@@ -12539,7 +12808,9 @@ modules["Core.OverlayPortal"] = function()
             finish()
             return pop
         end
-        if before and modal then gui.SelectedObject = content:FindFirstChildWhichIsA("GuiButton", true) end
+        if before and modal then
+            gui.SelectedObject = pop.focus or content:FindFirstChildWhichIsA("GuiButton", true)
+        end
         show(1)
         fade(1)
         return pop
@@ -12645,10 +12916,14 @@ modules["Core.Panels"] = function()
         w.ratio = 0.5
         local function applyPane(tab, start, width)
             if not tab then return end
-            local top = if w.layout == "Top" then 119 else 74
+            local top = if not w.navHidden and w.layout == "Top" then 119 else 74
             tab.pane.Position = d(start, if start == 0 then 14 else 10, 0, top)
-            tab.pane.Size =
-                d(width, if width == 1 then -26 else -23, 1, -top - (if w.layout == "Bottom" then 59 else 12))
+            tab.pane.Size = d(
+                width,
+                if width == 1 then -26 else -23,
+                1,
+                -top - (if not w.navHidden and w.layout == "Bottom" then 59 else 12)
+            )
             local stack = w.SingleColumn == true or width * (w.Root.Size.X.Offset + w.main.Size.X.Offset) < 625
             if tab.stacked == stack then return end
             tab.stacked = stack
@@ -15277,8 +15552,24 @@ modules["Core.Wardrobe"] = function()
                     d = wardrobe.step(d, op[1], id)
                 end
                 assert(h == human(player) and states[player] == state, "Character changed")
-                h:ApplyDescriptionAsync(d)
+                local character = h.Parent
+                -- A wearable must never push the character while Roblox rebuilds the outfit.
+                local function accessoryPart(part)
+                    if part:IsA("BasePart") and part:FindFirstAncestorOfClass("Accessory") then
+                        part.CanCollide = false
+                        part.Massless = true
+                    end
+                end
+                local added = character.DescendantAdded:Connect(accessoryPart)
+                local success, failure = pcall(function()
+                    h:ApplyDescriptionAsync(d)
+                end)
+                added:Disconnect()
                 d:Destroy()
+                if not success then error(failure) end
+                for _, part in character:GetDescendants() do
+                    accessoryPart(part)
+                end
             end)
             state.busy = false
             return ok, if ok then "Outfit applied" else "Cannot apply this outfit"
@@ -15520,7 +15811,7 @@ modules["Core.Window"] = function()
         local width = if self.layout ~= "Side" or value or self.mobile then 0 else self.sideWidth
         self.main.Position = px(width, 0)
         self.main.Size = d(1, -width, 1, 0)
-        self.menu.Visible = self.mobile or value or self.layout ~= "Side"
+        self.menu.Visible = true
         self.crumb.Position = px(self.menu.Visible and 47 or 18, 9)
         self.pageTitle.Position = px(self.menu.Visible and 47 or 18, 28)
     end
@@ -15550,9 +15841,9 @@ modules["Core.Window"] = function()
             key:cancel()
         end
         self.opened = false
-        if self.syncMouse then self.syncMouse() end
         self.showWindow(false)
         self.reopen.Root.Visible = true
+        if self.syncMouse then self.syncMouse() end
         Scheduler.stop(self.warm)
     end
     function Window:Toggle()
@@ -15565,6 +15856,7 @@ modules["Core.Window"] = function()
     function Window:Destroy()
         if self.dead then return end
         self.dead = true
+        self.opened = false
         if self.syncMouse then self.syncMouse() end
         self.m:Destroy()
         self.screen:Destroy()
@@ -15727,6 +16019,11 @@ modules["Core.Window"] = function()
             18,
             true
         )
+        function self:SetTitle(value)
+            if self.dead then return end
+            o.Title = tostring(value)
+            title.Text = o.Title
+        end
         u.bind(title, "Font", function(t)
             return if t.Font == Enum.Font.BuilderSans then Enum.Font.BuilderSansBold else t.Medium
         end)
@@ -15812,7 +16109,11 @@ modules["Core.Window"] = function()
             end
         end
         self.menu = u.iconButton(head, "menu", px(8, 15), 30, function()
-            self:Collapse(not self.collapsed)
+            if self.mobile and self.layout == "Side" and not self.navHidden then
+                self:Collapse(not self.collapsed)
+            else
+                self:SetNavigationVisible(self.navHidden)
+            end
         end)
         self.crumb = u.text(head, "", d(1, -450, 0, 18), px(18, 9), "Sub", 13)
         self.pageTitle = u.text(head, "", d(1, -450, 0, 24), px(18, 28), "Text", 18, true)
@@ -15824,21 +16125,45 @@ modules["Core.Window"] = function()
         u.iconButton(head, "minus", d(1, -70, 0.5, -13), 26, function()
             self:Close()
         end, "Sub", "High")
-        u.iconButton(head, "close", d(1, -38, 0.5, -13), 26, function()
-            self:Dialog({
-                Title = "Close " .. (o.Title or "Polymorph UI") .. "?",
-                Desc = "Unsaved settings will be discarded.",
-                Buttons = {
-                    { Title = "Cancel" },
-                    {
-                        Title = "Unload",
-                        Variant = "Destructive",
-                        Callback = function()
-                            self:Destroy()
-                        end,
-                    },
-                },
+        function self:ConfirmClose()
+            if self.dead or self.gated then return end
+            local manager = self.ConfigManager
+            local dirty = manager.dirty
+                and (
+                    manager.options.Provider ~= nil
+                    or game.ReplicatedStorage:FindFirstChild("PolymorphProfiles") ~= nil
+                )
+            local function unload()
+                self:Destroy()
+            end
+            local buttons = { { Title = "Cancel" } }
+            if dirty then
+                table.insert(buttons, { Title = "Discard", Variant = "Destructive", Callback = unload })
+                table.insert(buttons, {
+                    Title = "Save & close",
+                    Callback = function()
+                        local ok = self:Save()
+                        if not ok or manager.dirty then
+                            return false, "Could not save. Your changes are still open."
+                        end
+                        unload()
+                    end,
+                })
+            else
+                table.insert(buttons, { Title = "Close UI", Variant = "Destructive", Callback = unload })
+            end
+            return self:Dialog({
+                Icon = "close",
+                Title = if dirty then "Save your changes?" else "Close " .. (o.Title or "Polymorph UI") .. "?",
+                Desc = if dirty
+                    then "Save the active profile before closing this window."
+                    else "This ends the UI session. Use minimize to keep it running in the background.",
+                Width = if dirty then 440 else 398,
+                Buttons = buttons,
             })
+        end
+        u.iconButton(head, "close", d(1, -38, 0.5, -13), 26, function()
+            self:ConfirmClose()
         end, "Sub", "High")
         Panels.mount(self, u, m, head)
         local telemetry = u.box(rail, "Card", 14, d(1, -34, 0, 84), d(0, 17, 1, -102))

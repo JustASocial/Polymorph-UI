@@ -28,6 +28,14 @@ window = Polymorph:CreateWindow({
     Translations = {
         ru = (function()
             return {
+                ["Close Polymorph UI?"] = "Закрыть Polymorph UI?",
+                ["This ends the UI session. Use minimize to keep it running in the background."] = "Работа интерфейса завершится. Чтобы оставить его в фоне, сверните окно.",
+                ["Save your changes?"] = "Сохранить изменения?",
+                ["Save the active profile before closing this window."] = "Сохраните активный профиль перед закрытием окна.",
+                ["Could not save. Your changes are still open."] = "Не удалось сохранить. Изменения остались в окне.",
+                ["Save & close"] = "Сохранить и выйти",
+                ["Close UI"] = "Закрыть",
+                ["Discard"] = "Не сохранять",
                 ["Show widget"] = "Показывать виджет",
                 ["Sidebar widget"] = "Виджет боковой панели",
                 ["Display below the side tabs"] = "Под списком вкладок",
@@ -522,7 +530,7 @@ window = Polymorph:CreateWindow({
             "Today",
             "Toggle",
             "Toggle reduced motion",
-            "Toggle sidebar",
+            "Toggle tabs",
             "Tools",
             "Tools   /   ",
             "Tooltips",
@@ -556,7 +564,7 @@ window = Polymorph:CreateWindow({
     Theme = "Default",
     AutoHolidays = true,
     KeepCurrentTab = true,
-    UnlockCursorWhenOpen = false,
+    UnlockCursorWhenOpen = true,
     Layout = "Side",
     Cursor = "System",
     Title = "Polymorph UI",
@@ -1060,7 +1068,7 @@ personal = (function()
             Compact = true,
             Height = 55,
             Value = w.UnlockCursorWhenOpen,
-            Flag = "fpsUnlockOptIn",
+            Flag = "unlockWhileOpen",
             Callback = function(v)
                 w:SetUnlockCursorWhenOpen(v)
             end,
@@ -1773,10 +1781,10 @@ local buildEffects = (function()
         })
         layout:Button({
             Column = 2,
-            Title = "Toggle sidebar",
+            Title = "Toggle tabs",
             Variant = "Tonal",
             Callback = function()
-                w:Collapse(not w.collapsed)
+                w:SetNavigationVisible(w.navHidden)
             end,
         })
         layout:Button({

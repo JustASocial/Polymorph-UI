@@ -1,0 +1,5 @@
+interface:
+  display_name: "Polymorph UI"
+  short_description: "Build and migrate Polymorph UI windows in Luau"
+  default_prompt: "Use $polymorph-ui to build and verify my Luau interface."
+

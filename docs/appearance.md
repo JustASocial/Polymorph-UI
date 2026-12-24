@@ -26,17 +26,21 @@ Pick a preset in **Interface** or edit a color in **Colors**. Both select the Cu
 | `Layout = "Top"` | Scrollable horizontal tabs with previous and next arrows. The menu opens search. |
 | `Columns = 2` on a tab | Two independent stacks. Phone scaling preserves both columns. A pane narrower than 625 logical pixels uses one stack. |
 | `Cursor = "Arrow"`, `"Ring"` or `"Crosshair"` | Draw the pointer across the game viewport. `"System"` restores the native pointer. |
-| `UnlockCursorWhenOpen = false` | Respect the game’s mouse lock. Set this to true to release it while the window is open. The example saves this setting with the profile. |
+| `UnlockCursorWhenOpen = false` | Opt out of the default mouse unlock while the window is open. The example saves this setting with the profile. |
 | `Font` | A name from `UI.Fonts`, or the corresponding Enum.Font item. The list comes from the current client and excludes Unknown. |
 | `Background` | A named effect from [Backgrounds](effects.md). Use `window:SetBackground("None")` to remove it. |
+
+Use `window:SetNavigationVisible(false)` to hide the rail or tab strip. Pass true to restore it. The header menu stays available in all three layouts.
 
 Change the running window with `SetLayout`, `SetCursor`, `SetBackground` and `SetFont`. Hold and drag the title to move the window. After minimizing, drag the compact button. A movement of more than five pixels counts as a drag.
 
 ### First-person games
 
-**Appearance → Text and pointer → Unlock cursor while open** is off by default. While the game holds the mouse, the custom cursor and trail are hidden. Holding the right mouse button lets the game handle camera movement. Releasing it frees the pointer again. Minimizing or unloading the last open window releases the override. The setting pauses on focus loss, in the Roblox menu and when switching to touch or a gamepad.
+**Appearance → Text and pointer → Unlock cursor while open** is on by default. While the game holds the mouse, the custom cursor and trail are hidden. Holding the right mouse button lets the game handle camera movement. Releasing it frees the pointer again. Minimizing or unloading the last open window releases the override. The setting pauses on focus loss, in the Roblox menu and when switching to touch or a gamepad.
 
 Call `window:SetUnlockCursorWhenOpen(false)` to disable the override at runtime. It changes Roblox mouse behavior and visibility only. Games with independent camera controls can still process mouse movement.
+
+The filled Arrow pointer and other custom styles react to hover, left hold, right click and scrolling. Pass `States = false` to disable these reactions.
 
 For a custom pointer, pass a table to `SetCursor`. Use `Style`, `Size` (12 to 128), `Color`, `Outline`, `OutlineWidth`, `Thickness`, `Dot`, `Gap` and `PressScale`. A `Hotspot` is a normalized Vector2 anchor and `Offset` is a Vector2 pixel offset. With `Style = "Image"`, supply `Image` as an asset ID or content URL, and optionally `ImageRectSize`, `ImageRectOffset` and `Transparency`. The system pointer stays enabled while the image loads. `Everywhere = false` limits the pointer to the panel and its minimized button.
 
