@@ -14,7 +14,7 @@ try {
   page.on("pageerror", (e) => console.log(e.message));
   await page.goto("http://127.0.0.1:5188/");
   await page.screenshot({ path: "../tools/cloud-home.png" });
-  await page.click("#switch");
+  await page.click('a[href="#register"]');
   await page.fill("[name=name]", "QA" + randomUUID().slice(0, 7));
   await page.fill("[name=password]", "Z3!" + randomUUID());
   await page.click("#submit");
@@ -42,8 +42,15 @@ try {
       tab,
     );
   }
+  await page.click("#connect");
+  const download = page.waitForEvent("download");
+  await page.click("#modal .primary");
+  const file = await download;
+  const { execFileSync } = await import("node:child_process");
+  execFileSync("luau-compile", ["--null", await file.path()]);
+  await page.click("#cancel");
   await page.click("#logout");
-  await page.waitForSelector("#auth:visible");
+  await page.waitForSelector("#landing:visible, #auth:visible");
   console.log("Browser flow passed");
 } finally {
   await browser.close();

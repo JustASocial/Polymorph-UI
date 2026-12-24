@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS roster(sid TEXT REFERENCES scripts ON DELETE CASCADE, player TEXT, name TEXT, job TEXT, place TEXT, seen INTEGER, banned INTEGER DEFAULT 0, kick INTEGER DEFAULT 0, PRIMARY KEY(sid,player));
+CREATE INDEX IF NOT EXISTS active_users ON roster(sid,seen);
+CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY, opens INTEGER DEFAULT 0);
+UPDATE admins SET reset=0 WHERE uid IN (SELECT id FROM users WHERE name='Admin');

@@ -78,16 +78,12 @@ function changePassword() {
 }
 async function refresh() {
   me = await api("me");
-  if (me.reset) {
-    $("#account").hidden = true;
-    $("#workspace").hidden = false;
-    $(".identity b").textContent = me.name;
-    $("nav").hidden = true;
-    ui.innerHTML =
-      '<header><div><h1>Secure your account</h1><p>Replace your temporary password to activate administrator access.</p></div></header><button class="primary" id="resetPass">Change password</button>';
-    $("#resetPass").onclick = changePassword;
-    changePassword();
-    return;
+  $("#landing").hidden = true;
+  if (me.admin && !$("#statistics")) {
+    $("nav").insertAdjacentHTML(
+      "beforeend",
+      '<button id="statistics"><svg viewBox="0 0 24 24"><path d="M3 19V5h18v14ZM7 14l4-4 3 3 4-5"/></svg>Statistics</button>',
+    );
   }
   me.settings = { theme: 0, size: 15, wrap: false, ...me.settings };
   apply();
@@ -99,6 +95,7 @@ async function refresh() {
 }
 $("#switch").onclick = () => {
   register = !register;
+  history.replaceState(null, "", register ? "#register" : "#login");
   $("#welcome").textContent = $("#submit").textContent = register
     ? "Create account"
     : "Sign in";
@@ -262,13 +259,14 @@ async function editor(s) {
         "Script saved",
         "<p>" +
           (secure
-            ? "Only your signed-in account can open this raw link."
+            ? "Raw access is closed. Share this loader with your players."
             : "Anyone with this link can read your source.") +
           "</p><pre>" +
-          raw(saved) +
+          (secure ? loader(location.origin + "/run/" + id) : raw(saved)) +
           '</pre><button type="button" id="launch">Loadstring</button>',
-        "Copy raw link",
-        () => copy(raw(saved)),
+        secure ? "Copy loadstring" : "Copy raw link",
+        () =>
+          copy(secure ? loader(location.origin + "/run/" + id) : raw(saved)),
       );
       $("#launch").onclick = () => launch(saved);
     },
@@ -292,13 +290,25 @@ async function editor(s) {
     });
 }
 function launch(s) {
-  if(!s.secure)return copy(loader(raw(s)));
-  const text=loader(location.origin+"/run/"+s.id)
-  show("Share a secure launch",'<p>Anyone in your experience can use this loader. Only your account can read the stored source.</p><pre>'+esc(text)+'</pre><h3>Server setup · version '+s.revision+'</h3><p>Install the downloaded code as a Script in ServerScriptService and publish your experience. Replace the old installation after each edit. Remove it manually to revoke access. The code runs once per player per server session. Use the player parameter and only trusted server code.</p><button id="install" type="button">Download server script</button>',"Copy loadstring",()=>copy(text))
-  $("#install").onclick=e=>act(e.target,async()=>{
-   const result=await api(endpoint(s))
-   if(result.revision!==s.revision)throw Error("Version changed. Reopen this script.")
-   const code=`-- Run this Script in ServerScriptService. Only install your own reviewed server code.
+  if (!s.secure) return copy(loader(raw(s)));
+  const text = loader(location.origin + "/run/" + s.id);
+  show(
+    "Share a secure launch",
+    "<p>Anyone in your experience can use this loader. Only your account can read the stored source.</p><pre>" +
+      esc(text) +
+      "</pre><h3>Server setup · version " +
+      s.revision +
+      '</h3><p>Install the downloaded code as a Script in ServerScriptService and publish your experience. Replace the old installation after each edit. Remove it manually to revoke access. The code runs once per player per server session. Use the player parameter and only trusted server code.</p><button id="install" type="button">Download server script</button>',
+    "Copy loadstring",
+    () => copy(text),
+  );
+  $("#install").onclick = (e) =>
+    act(e.target, async () => {
+      if (s.connected) return connect(s);
+      const result = await api(endpoint(s));
+      if (result.revision !== s.revision)
+        throw Error("Version changed. Reopen this script.");
+      const code = `-- Run this Script in ServerScriptService. Only install your own reviewed server code.
 local function onLaunch(player)
 ${result.source}
 end
@@ -318,14 +328,21 @@ endpoint.OnServerInvoke=function(player)
     return ok
 end
 endpoint.Parent=storage
-`
-   const link=document.createElement("a")
-   link.href=URL.createObjectURL(new Blob([code],{type:"text/plain"}))
-   link.download="PCS-"+s.id+".server.luau";link.click()
-   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
-  })
+`;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([code], { type: "text/plain" }));
+      link.download = "PCS-" + s.id + ".server.luau";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
 }
 function tracking(s) {
+  if (s.connected && s.secure) {
+    selection = s.id;
+    tab = "Control";
+    render();
+    return;
+  }
   show(
     "Player analytics",
     "<p>Report a player when your server actually delivers the script. Keep the reporting key in server-only code. Inform players before collecting usage data.</p><p>We store a script-specific pseudonym and UTC date. Rotating the key starts a new player identity series.</p>" +
@@ -395,9 +412,13 @@ function scripts() {
             s.revision +
             " · Updated " +
             new Date(s.updated * 1000).toLocaleString() +
-            '</small></div><div class="actions"><button>Edit</button><a class="button" target="_blank" rel="noopener" href="' +
-            raw(s) +
-            '">Raw ↗</a><button>Copy link</button><button>Loadstring</button><button>Analytics</button><button class="danger">Delete</button></div></article>',
+            '</small></div><div class="actions"><button>Edit</button>' +
+            (s.secure
+              ? "<button>Control</button>"
+              : '<a class="button" target="_blank" rel="noopener" href="' +
+                raw(s) +
+                '">Raw ↗</a><button>Copy link</button>') +
+            '<button>Loadstring</button><button>Analytics</button><button class="danger">Delete</button></div></article>',
         )
         .join("") ||
       '<div class="panel empty"><h2>' +
@@ -419,6 +440,11 @@ function scripts() {
     act(b, () =>
       ({
         Edit: () => editor(s),
+        Control: () => {
+          selection = s.id;
+          tab = "Control";
+          render();
+        },
         "Copy link": () => copy(raw(s)),
         Loadstring: () => launch(s),
         Analytics: () => {
@@ -652,6 +678,7 @@ function settings() {
     });
 }
 function render() {
+  clearInterval(controlTimer);
   view++;
   apply();
   window.scrollTo(0, 0);
@@ -661,19 +688,261 @@ function render() {
   if (tab === "Scripts") scripts();
   else if (tab === "Settings") settings();
   else if (tab === "Analytics") act(null, analytics);
-  else {
-    header("Player management", selector());
-    picker();
+  else if (tab === "Statistics") act(null, siteReport);
+  else act(null, control);
+}
+let controlTimer;
+function home() {
+  const landing = $("#landing");
+  if (me) return;
+  const path = location.hash;
+  const sign = ["#register", "#login"].includes(path);
+  landing.hidden = sign;
+  $("#account").hidden = !sign;
+  if (sign && register !== (path === "#register")) $("#switch").click();
+}
+window.addEventListener("hashchange", home);
+async function siteReport() {
+  const current = view;
+  header(
+    "Site-wide activity · UTC",
+    '<button id="reloadStats">Refresh</button>',
+  );
+  $("#reloadStats").onclick = render;
+  const { stats, trend } = await api("stats");
+  if (view !== current) return;
+  const peak = Math.max(1, ...trend.map((r) => r.opens));
+  ui.insertAdjacentHTML(
+    "beforeend",
+    '<div class="metrics">' +
+      Object.entries(stats)
+        .map(
+          ([k, v]) =>
+            "<div><small>" +
+            k.replace(/([a-z])([A-Z])/g, "$1 $2") +
+            "</small><b>" +
+            v +
+            "</b></div>",
+        )
+        .join("") +
+      '</div><section class="panel"><h2>Last 14 days</h2><p>Page opens include reloads. Player counts are unique per script each day.</p><table><thead><tr><th>Date</th><th>Page opens</th><th>Requests</th><th>Players</th></tr></thead><tbody>' +
+      trend
+        .map(
+          (r) =>
+            "<tr><td>" +
+            r.day.slice(5) +
+            '</td><td><span class="meter" style="--pct:' +
+            (100 * r.opens) / peak +
+            '%">' +
+            r.opens +
+            "</span></td><td>" +
+            r.hits +
+            "</td><td>" +
+            r.players +
+            "</td></tr>",
+        )
+        .join("") +
+      "</tbody></table></section>",
+  );
+}
+function saveFile(filename, body) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([body], { type: "text/plain" }));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+function connect(s) {
+  show(
+    "Connect your game",
+    "<p>Only install this in an experience you operate. Enable HTTP requests and disclose that player IDs, usernames and server locations are sent for moderation. Active records expire within two days. Bans persist until lifted.</p><p>" +
+      (s.secure
+        ? "Replace your previous server installation. Each launch checks access before calling your private code."
+        : "Install as a ModuleScript called PCSControl in ServerScriptService. Call the module from a server script when delivering access. A public raw link cannot enforce a ban.") +
+      "</p>" +
+      (s.connected
+        ? '<p class="danger">This replaces the current reporting key. Republish every connected server.</p>'
+        : ""),
+    s.connected ? "Replace and download" : "Connect and download",
+    async () => {
+      const data = await api(endpoint(s));
+      if (data.revision !== s.revision)
+        throw Error("Refresh before connecting.");
+      const { key } = await api(endpoint(s) + "/tracking", {});
+      const code = `-- Server only. Keep the reporting key out of replicated objects.
+local Players=game:GetService("Players")
+local Http=game:GetService("HttpService")
+local active={}
+local function report(list)
+ local entries={}
+ for _,p in ipairs(list) do
+  table.insert(entries,{id=tostring(p.UserId),name=p.Name})
+ end
+ local response=Http:RequestAsync({
+   Url="${location.origin}/api/play/${s.id}",Method="POST",
+   Headers={["Content-Type"]="application/json",Authorization="Bearer ${key}"},
+   Body=Http:JSONEncode({job=game.JobId,place=tostring(game.PlaceId),players=entries})
+ })
+ assert(response.Success,"Reporting failed")
+ local remove=Http:JSONDecode(response.Body).remove
+ for _,entry in ipairs(remove) do
+  local p=Players:GetPlayerByUserId(tonumber(entry.player))
+  if p and table.find(list,p) then
+   active[p]=nil
+   p:Kick(entry.banned==1 and "Access revoked by the experience administrator." or "Disconnected by the experience administrator.")
+  end
+ end
+ return #remove==0
+end
+Players.PlayerRemoving:Connect(function(p) active[p]=nil end)
+task.spawn(function()
+ while task.wait(15) do
+  local batch={}
+  for p,ready in pairs(active) do
+   if ready and p.Parent==Players then table.insert(batch,p) end
+   if #batch==100 then pcall(report,batch) batch={} end
+  end
+  if #batch>0 then pcall(report,batch) end
+ end
+end)
+local function admit(p)
+ if active[p]~=nil or p.Parent~=Players then return false end
+ active[p]=false
+ local ok,allowed=pcall(report,{p})
+ if not ok or not allowed or p.Parent~=Players then
+  task.delay(10,function() if active[p]==false then active[p]=nil end end)
+  return false
+ end
+ active[p]=true
+ return true
+end
+`;
+      const server = s.secure
+        ? `local function launch(player)
+${data.source}
+end
+local storage=game:GetService("ReplicatedStorage")
+local remote=Instance.new("RemoteFunction")
+remote.Name="PCS_${s.id}_${s.revision}"
+assert(not storage:FindFirstChild(remote.Name),"Remove the old installation")
+remote.OnServerInvoke=function(player)
+ if not admit(player) then return false end
+ local ok,why=pcall(launch,player)
+ if not ok then warn(why) end
+ return ok
+end
+remote.Parent=storage`
+        : "return admit";
+      saveFile(s.secure ? "PCS.server.luau" : "PCSControl.luau", code + server);
+      s.connected = 1;
+      show(
+        "Install the download",
+        "<p>" +
+          (s.secure
+            ? "Place the downloaded Script in ServerScriptService. Remove earlier versions."
+            : "Add the downloaded ModuleScript to ServerScriptService as PCSControl. Call this from your server before granting access.</p><pre>local admit = require(game.ServerScriptService.PCSControl)\nif not admit(player) then return end</pre><p>") +
+          " Publish the experience and test on a live server. Control updates every 15 seconds.</p>",
+      );
+      render();
+    },
+  );
+}
+async function control() {
+  const current = view;
+  if (!selection) selection = me.scripts[0]?.id || "";
+  header("Moderate connected servers", selector());
+  $("#select").options[0].remove();
+  picker();
+  const s = me.scripts.find((x) => x.id === selection);
+  if (!s) {
     ui.insertAdjacentHTML(
       "beforeend",
-      '<div class="panel"><span class="badge">Planned</span><h2>Live players</h2><p>Live sessions and moderation are not connected yet. Player reporting only records daily counts.</p><div class="actions"><button disabled>Join server</button><button disabled>Kick</button><button disabled>Ban</button></div></div>',
+      '<div class="panel empty">Create a script before connecting a game.</div>',
     );
+    return;
   }
+  ui.insertAdjacentHTML(
+    "beforeend",
+    '<div class="row"><button id="connect" class="primary">Server setup</button><button id="sync">Refresh</button><small id="syncTime"></small></div><p class="fine">Only players checked by your game server appear here. Kick disconnects the current session. Ban blocks future launches through this integration.</p><section class="panel"><h2>Live players</h2><div id="online"></div></section><section class="panel"><h2>Banned players</h2><div id="blocked"></div></section>',
+  );
+  $("#connect").onclick = () => connect(s);
+  let busy = false;
+  async function sync() {
+    if (view !== current || busy) return;
+    busy = true;
+    try {
+      const { rows, now } = await api(endpoint(s) + "/control");
+      if (view !== current) return;
+      for (const [sel, banned] of [
+        ["#online", 0],
+        ["#blocked", 1],
+      ]) {
+        const target = $(sel);
+        target.innerHTML =
+          rows
+            .filter((r) => r.banned === banned)
+            .map(
+              (r) =>
+                "<article><div><h3>" +
+                esc(r.name) +
+                "</h3><small>" +
+                r.player +
+                '</small></div><div class="actions">' +
+                (banned
+                  ? '<button data-cmd="unban">Unban</button>'
+                  : '<a class="button" href="https://www.roblox.com/games/start?placeId=' +
+                    r.place +
+                    "&amp;gameInstanceId=" +
+                    r.job +
+                    '">Join ↗</a><button data-cmd="kick" ' +
+                    (r.kick > now ? "disabled>Queued" : ">Kick") +
+                    '</button><button class="danger" data-cmd="ban">Ban</button>') +
+                "</div></article>",
+            )
+            .join("") ||
+          "<p>" +
+            (banned ? "No active bans." : "No recent game reports.") +
+            "</p>";
+        const people = rows.filter((r) => r.banned === banned);
+        target.querySelectorAll("article").forEach((el, i) => {
+          const r = people[i];
+          el.querySelectorAll("button").forEach(
+            (b) =>
+              (b.onclick = () =>
+                show(
+                  b.textContent + " " + r.name + "?",
+                  "<p>This applies to " +
+                    esc(s.title) +
+                    " in connected game servers.</p>",
+                  b.textContent,
+                  async () => {
+                    await api(endpoint(s) + "/control", {
+                      action: b.dataset.cmd,
+                      player: r.player,
+                      job: r.job,
+                    });
+                    modal.close();
+                    await sync();
+                  },
+                )),
+          );
+        });
+      }
+      $("#syncTime").textContent = "Updated " + new Date().toLocaleTimeString();
+    } finally {
+      busy = false;
+    }
+  }
+  $("#sync").onclick = (e) => act(e.target, sync);
+  controlTimer = setInterval(() => {
+    if (!document.hidden && !modal.open) act(null, sync);
+  }, 15000);
+  await sync();
 }
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });
-if (location.hash !== "#register") $("#switch").click();
+home();
 refresh().catch((e) => {
   if (e.message !== "Sign in to continue.") error(e);
 });

@@ -9,17 +9,73 @@
     <script defer src="/app.js"></script>
   </head>
   <body>
-    <main id="account">
+    <main id="landing">
+      <section class="vista">
+        <header>
+          <a href="https://polymorph-ui.jpjgho.workers.dev/">Polymorph UI ↗</a
+          ><a href="#login">Sign in</a>
+        </header>
+        <div class="pitch">
+          <img src="/mark.svg" alt="Polymorph Cloud Scripts" />
+          <h1>Share the launch.<br />Keep the source.</h1>
+          <p>
+            Host Luau scripts, publish a loader and manage access from your own
+            Roblox experience.
+          </p>
+          <div class="row">
+            <a class="button primary" href="#register">Create account</a
+            ><a href="#login" class="button">Sign in</a>
+          </div>
+        </div>
+      </section>
+      <div class="guide">
+        <small>01 / Publishing</small>
+        <h2>Choose what leaves your workspace</h2>
+        <div class="choices">
+          <div>
+            <h3>Public</h3>
+            <p>
+              Share a raw URL or a loadstring. Anyone with the link can read and
+              copy your script.
+            </p>
+          </div>
+          <div>
+            <h3>Secure</h3>
+            <p>
+              Raw links are closed to everyone. Players receive a small
+              launcher. Your private code runs in ServerScriptService and stays
+              off their devices.
+            </p>
+          </div>
+        </div>
+        <small>02 / Installation</small>
+        <h2>Connect your own experience</h2>
+        <p>
+          Publish server-compatible code, download the server Script from
+          Control and install it in your game. Enable HTTP requests and publish
+          the game. Replace the installation after code or key changes.
+          Client-only scripts cannot be kept secret this way.
+        </p>
+        <small>03 / Operations</small>
+        <h2>Know who is playing</h2>
+        <p>
+          See daily usage alongside requests. Join reported servers, kick a
+          session or ban a player from future launches. These controls require
+          server reporting and apply only in games you manage.
+        </p>
+        <a class="button primary" href="#register">Start publishing</a>
+      </div>
+    </main>
+    <main id="account" hidden>
       <div class="art">
         <div class="sky" aria-hidden="true"></div>
-        <a class="cross" href="https://polymorph-ui.jpjgho.workers.dev/"
-          >Polymorph UI <span>↗</span></a
-        >
+        <a class="cross" href="#">Home</a>
 
         <div class="legend"><i></i> Luau script hosting</div>
       </div>
       <div class="sign">
-        <form id="auth"><img src="/mark.svg" alt="Polymorph Cloud Scripts" />
+        <form id="auth">
+          <img src="/mark.svg" alt="Polymorph Cloud Scripts" />
           <h1 id="welcome">Create account</h1>
           <p id="subtitle">Your personal workspace for Luau scripts.</p>
           <label

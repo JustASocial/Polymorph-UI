@@ -1,4 +1,4 @@
-import {Buffer} from "node:buffer";
+import { Buffer } from "node:buffer";
 function strong(name, password) {
   if (typeof password !== "string" || password.length > 160)
     fail("Invalid password");
@@ -24,7 +24,13 @@ import {
 const token = () => randomBytes(32).toString("hex");
 const digest = (s) => createHash("sha256").update(s).digest("hex");
 const derive = (password, salt) =>
-  pbkdf2Sync(password, salt, salt.startsWith("v2:")?100000:600000, 32, "sha256");
+  pbkdf2Sync(
+    password,
+    salt,
+    salt.startsWith("v2:") ? 100000 : 600000,
+    32,
+    "sha256",
+  );
 const json = (value, headers = {}) => Response.json(value, { headers });
 const fail = (msg, status = 400) => {
   throw new Response(msg, { status });
@@ -90,21 +96,33 @@ async function route(req, env) {
     ).first();
   const raw = p.match(/^\/(raw|run)\/([a-f0-9-]+)$/);
   if (raw && !post) {
-    const id=raw[2], launch=raw[1]==="run";
+    const id = raw[2],
+      launch = raw[1] === "run";
     const s = await q(
       "SELECT uid,secure,revision FROM scripts WHERE id=?",
       id,
     ).first();
     if (!s) fail("Script not found", 404);
-    if(launch&&!s.secure)fail("Use the public raw URL",404)
-    if(!launch&&s.secure){
-      const owner=await identity()
-      if(owner?.id!==s.uid||owner.reset===1)fail("Access denied by the script owner.",403)
-    }
-    const v=launch?{source:`local endpoint = game:GetService("ReplicatedStorage"):WaitForChild("PCS_${id}_${s.revision}", 8)
+    if (launch && !s.secure) fail("Use the public raw URL", 404);
+    if (!launch && s.secure) fail("Secure raw access is disabled.", 403);
+    if (
+      launch &&
+      (req.headers.has("Sec-Fetch-Mode") ||
+        req.headers.get("Accept")?.includes("text/html"))
+    )
+      fail("Browser access is disabled. Start from the game.", 403);
+    const v = launch
+      ? {
+          source: `local endpoint = game:GetService("ReplicatedStorage"):WaitForChild("PCS_${id}_${s.revision}", 8)
 assert(endpoint and endpoint:IsA("RemoteFunction"), "This experience needs the current Polymorph server installation")
-return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? AND revision=?",id,s.revision).first()
-    if(!v)fail("Version changed. Reload the page.",409)
+return endpoint:InvokeServer()`,
+        }
+      : await q(
+          "SELECT source FROM scripts WHERE id=? AND revision=?",
+          id,
+          s.revision,
+        ).first();
+    if (!v) fail("Version changed. Reload the page.", 409);
     await q(
       "INSERT INTO traffic VALUES(?,?,1) ON CONFLICT(sid,day) DO UPDATE SET hits=hits+1",
       id,
@@ -129,6 +147,58 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
     )
       fail("Invalid reporting key", 403);
     const b = await body(req);
+    if (Array.isArray(b.players)) {
+      const sid = event[1],
+        place = String(b.place),
+        job = b.job;
+      if (
+        !/^[1-9]\d{0,18}$/.test(place) ||
+        typeof job !== "string" ||
+        !/^[-a-f0-9]{32,40}$/i.test(job) ||
+        b.players.length > 100
+      )
+        fail("Invalid server");
+      const roster = b.players.map((item) => {
+        if (
+          !item ||
+          !/^[1-9]\d{0,18}$/.test(String(item.id)) ||
+          typeof item.name !== "string" ||
+          !/^\w{1,32}$/.test(item.name)
+        )
+          fail("Invalid player");
+        return {
+          id: String(item.id),
+          name: item.name,
+          hash: createHmac("sha256", key).update(String(item.id)).digest("hex"),
+        };
+      });
+      const list = JSON.stringify(roster);
+      const results = await env.DB.batch([
+        q(
+          "INSERT INTO roster(sid,player,name,job,place,seen) SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.name'),?,?,? FROM json_each(?) WHERE true ON CONFLICT(sid,player) DO UPDATE SET seen=excluded.seen,job=excluded.job,name=excluded.name,place=excluded.place,kick=CASE WHEN roster.job=excluded.job THEN roster.kick ELSE 0 END",
+          sid,
+          job,
+          place,
+          now,
+          list,
+        ),
+        q(
+          "INSERT OR IGNORE INTO players SELECT ?,?,json_extract(value,'$.hash') FROM json_each(?) WHERE json_extract(value,'$.id') NOT IN (SELECT player FROM roster WHERE sid=? AND banned=1)",
+          sid,
+          day,
+          list,
+          sid,
+        ),
+        q(
+          "SELECT player,banned FROM roster WHERE sid=? AND job=? AND (banned=1 OR kick>?) AND player IN (SELECT json_extract(value,'$.id') FROM json_each(?))",
+          sid,
+          job,
+          now,
+          list,
+        ),
+      ]);
+      return json({ remove: results[2].results });
+    }
     if (!/^[1-9]\d{0,18}$/.test(String(b.userId))) fail("Invalid player ID");
     const player = createHmac("sha256", key)
       .update(String(b.userId))
@@ -164,7 +234,7 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
           !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       )
         fail("Invalid email");
-      const salt = "v2:"+token();
+      const salt = "v2:" + token();
       id = crypto.randomUUID();
       const res = await q(
         "INSERT OR IGNORE INTO users(id,name,email,salt,hash) VALUES(?,?,?,?,?)",
@@ -178,7 +248,7 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
     } else {
       await limit("user" + name.toLowerCase(), 12, 300);
       const user = await q("SELECT * FROM users WHERE name=?", name).first();
-      const check = derive(password, user?.salt || "v2:"+token());
+      const check = derive(password, user?.salt || "v2:" + token());
       if (!user || !timingSafeEqual(check, Buffer.from(user.hash, "hex")))
         fail("Incorrect username or password.", 401);
       id = user.id;
@@ -210,7 +280,7 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
     )
       fail("Incorrect current password", 403);
     if (current === password) fail("Choose a different password");
-    const salt = "v2:"+token();
+    const salt = "v2:" + token();
     const changed = await env.DB.batch([
       q(
         "UPDATE users SET hash=?,salt=? WHERE id=? AND hash=?",
@@ -231,8 +301,36 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
     return json({}, cookie("", 0));
   }
   if (user.reset === 1) {
+    if (p === "/api/stats" && !post) {
+      if (user.reset !== 0) fail("Administrator access required", 403);
+      const [stats, trend] = await env.DB.batch([
+        q(
+          "SELECT (SELECT count(*) FROM users) AS Accounts,(SELECT count(*) FROM scripts) AS Scripts,(SELECT count(*) FROM scripts WHERE secure=1) AS Secure,(SELECT count(DISTINCT uid) FROM sessions WHERE expires>?) AS SignedIn,(SELECT count(*) FROM roster WHERE seen>? AND banned=0) AS LiveSessions,(SELECT coalesce(sum(hits),0) FROM traffic) AS Requests",
+          now,
+          now - 50,
+        ),
+        q(
+          "WITH RECURSIVE d(day) AS (SELECT date('now','-13 days') UNION ALL SELECT date(day,'+1 day') FROM d WHERE day<date('now')) SELECT day,coalesce((SELECT opens FROM visits v WHERE v.day=d.day),0) AS opens,coalesce((SELECT sum(hits) FROM traffic t WHERE t.day=d.day),0) AS hits,(SELECT count(*) FROM players p WHERE p.day=d.day) AS players FROM d ORDER BY day DESC",
+        ),
+      ]);
+      return json({ stats: stats.results[0], trend: trend.results });
+    }
     if (p === "/api/me" && !post) return json({ reset: true, name: user.name });
     fail("Change temporary password first", 403);
+  }
+  if (p === "/api/stats" && !post) {
+    if (user.reset !== 0) fail("Administrator access required", 403);
+    const [stats, trend] = await env.DB.batch([
+      q(
+        "SELECT (SELECT count(*) FROM users) AS Accounts,(SELECT count(*) FROM scripts) AS Scripts,(SELECT count(*) FROM scripts WHERE secure=1) AS Secure,(SELECT count(DISTINCT uid) FROM sessions WHERE expires>?) AS SignedIn,(SELECT count(*) FROM roster WHERE seen>? AND banned=0) AS LiveSessions,(SELECT coalesce(sum(hits),0) FROM traffic) AS Requests",
+        now,
+        now - 50,
+      ),
+      q(
+        "WITH RECURSIVE d(day) AS (SELECT date('now','-13 days') UNION ALL SELECT date(day,'+1 day') FROM d WHERE day<date('now')) SELECT day,coalesce((SELECT opens FROM visits v WHERE v.day=d.day),0) AS opens,coalesce((SELECT sum(hits) FROM traffic t WHERE t.day=d.day),0) AS hits,(SELECT count(*) FROM players p WHERE p.day=d.day) AS players FROM d ORDER BY day DESC",
+      ),
+    ]);
+    return json({ stats: stats.results[0], trend: trend.results });
   }
   if (p === "/api/me" && !post) {
     const { results: scripts } = await q(
@@ -311,7 +409,7 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
     return json(rows.map((x) => x.results));
   }
   const match = p.match(
-    /^\/api\/scripts(?:\/([a-f0-9-]+)(?:\/(delete|tracking|disable))?)?$/,
+    /^\/api\/scripts(?:\/([a-f0-9-]+)(?:\/(delete|tracking|disable|control))?)?$/,
   );
   if (!match) fail("Not found", 404);
   const [, id, action] = match;
@@ -319,6 +417,38 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
     id &&
     (await q("SELECT * FROM scripts WHERE id=? AND uid=?", id, uid).first());
   if (id && !script) fail("Script not found", 404);
+  if (action === "control") {
+    if (!post) {
+      const rows = await q(
+        "SELECT player,name,job,place,seen,banned,kick FROM roster WHERE sid=? AND (seen>? OR banned=1) ORDER BY banned,seen DESC",
+        id,
+        now - 50,
+      ).all();
+      return json({ rows: rows.results, now });
+    }
+    await limit("moderate" + uid, 60, 60);
+    const b = await body(req);
+    if (
+      !["kick", "ban", "unban"].includes(b.action) ||
+      !/^\d{1,19}$/.test(b.player) ||
+      typeof b.job !== "string"
+    )
+      fail("Invalid action");
+    const r = await q(
+      "UPDATE roster SET kick=?,banned=?,seen=CASE WHEN ?='unban' THEN 0 ELSE seen END WHERE sid=? AND player=? AND job=? AND ((?='unban' AND banned=1) OR (?!='unban' AND banned=0 AND seen>?))",
+      b.action === "kick" ? now + 45 : 0,
+      +(b.action === "ban"),
+      b.action,
+      id,
+      b.player,
+      b.job,
+      b.action,
+      b.action,
+      now - 50,
+    ).run();
+    if (!r.meta.changes) fail("Session changed. Refresh first.", 409);
+    return json({ ok: true });
+  }
   if (!post && script)
     return json({ source: script.source, revision: script.revision });
   if (!post) fail("Invalid request");
@@ -383,14 +513,30 @@ return endpoint:InvokeServer()`}:await q("SELECT source FROM scripts WHERE id=? 
   return json({ id: sid });
 }
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
+    if (
+      req.method === "GET" &&
+      ["/", "/index.html"].includes(new URL(req.url).pathname)
+    )
+      ctx.waitUntil(
+        env.DB.prepare(
+          "INSERT INTO visits VALUES(date('now'),1) ON CONFLICT(day) DO UPDATE SET opens=opens+1",
+        ).run(),
+      );
     let response;
     try {
       response = await route(req, env);
     } catch (e) {
-      if(!(e instanceof Response)) {
-        const cause=String(e.message);
-        return new Response(cause.includes("D1")?"Storage unavailable":/iteration|pbkdf/i.test(cause)?"Password derivation unavailable":"Runtime unavailable: "+e.name,{status:500})
+      if (!(e instanceof Response)) {
+        const cause = String(e.message);
+        return new Response(
+          cause.includes("D1")
+            ? "Storage unavailable"
+            : /iteration|pbkdf/i.test(cause)
+              ? "Password derivation unavailable"
+              : "Runtime unavailable: " + e.name,
+          { status: 500 },
+        );
       }
       response =
         e instanceof Response
@@ -409,6 +555,9 @@ export default {
     return r;
   },
   async scheduled(_, env) {
+    await env.DB.prepare(
+      "DELETE FROM roster WHERE banned=0 AND seen<unixepoch()-86400",
+    ).run();
     await env.DB.batch(
       ["limits", "tickets", "sessions"].map((t) =>
         env.DB.prepare("DELETE FROM " + t + " WHERE expires<=unixepoch()"),

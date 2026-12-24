@@ -34,8 +34,8 @@ const data = { title: "Test", source: 'print("Test")', secure: true };
 const { id } = await call("/api/scripts", data);
 const base = "/api/scripts/" + id,
   raw = "/raw/" + id;
-assert.equal(await call(raw), data.source);
-const run="/run/"+id;
+await call(raw, null, 403);
+const run = "/run/" + id;
 const key = (await call(base + "/tracking", {})).key;
 cookie = "";
 await call(raw, null, 403);
@@ -45,13 +45,30 @@ await call(raw, null, 403);
 await call(base, null, 404);
 await call(base + "/ticket", {}, 404);
 await call(base + "/delete", { revision: 1 }, 404);
-assert.ok((await call(run)).includes('InvokeServer'));
-assert.ok(!(await call(run)).includes(data.source));
+await call(run, null, 403);
+await call("/api/stats", null, 403);
+await call(base + "/control", null, 404);
+
 await call("/api/play/" + id, { userId: 1 }, 403);
 for (let i = 0; i < 2; i++)
   await call("/api/play/" + id, { userId: 1 }, 200, key);
 cookie = owner;
 assert.equal((await call("/api/analytics"))[3][0].n, 1);
+const job = randomUUID(),
+  player = "123";
+const pulse = () =>
+  call(
+    "/api/play/" + id,
+    { place: 1234, job, players: [{ id: player, name: "TestUser" }] },
+    200,
+    key,
+  );
+assert.equal((await pulse()).remove.length, 0);
+assert.equal((await call(base + "/control")).rows[0].player, player);
+for (const action of ["kick", "ban", "unban"]) {
+  await call(base + "/control", { player, job, action });
+  assert.equal((await pulse()).remove.length, action === "unban" ? 0 : 1);
+}
 await call(base, { ...data, revision: 1, secure: false });
 await call(base, { ...data, revision: 1 }, 409);
 await call("/api/logout", {});

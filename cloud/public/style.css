@@ -703,36 +703,363 @@ h1 {
     top: 3px;
   }
 }
-@font-face{font-family:Handjet;src:url("/handjet.woff2") format("woff2");font-weight:100 900;font-display:swap}
-body, .ts-title{font-family:Handjet,monospace;font-size:21px;letter-spacing:.015em}
-h1,.ts-title{font-size:clamp(38px,4vw,50px);letter-spacing:0}
-h2{font-size:32px}h3,.ts-folio article h3{font-size:24px}
-button,input,select,label,label input,label select,.actions button,.actions a,.switch,.switch button,.pass button{font-size:20px}
-small,.fine,#rules,.error,.identity button,.badge,.ts-folio article small,table{font-size:17px}
-input[type=password],textarea,pre{font-family:Consolas,monospace}
-input[type=password]{font-size:16px}
-#account{padding:0;display:grid;grid-template-columns:100%;min-height:100svh;background:#122e2b url("/valley.svg") center/cover fixed}
-#account .art{position:absolute;inset:0 0 auto;overflow:visible;background:none;border-radius:0;height:0;z-index:2;display:block}
-#account .art .cross{position:absolute;left:28px;top:20px;right:auto;display:flex;align-items:center;font-size:20px;padding:6px 16px;border-radius:24px;background:#102a2aab}
-.art .legend{display:none}
-#account .sign{padding:74px 16px 48px;display:grid;place-items:center}
-#auth{width:min(420px,calc(100vw - 32px));background:#191919;border-radius:28px;padding:28px 34px;border:1px solid #ffffff24;box-shadow:0 18px 48px #07191555}
-#auth img{display:block;width:182px;margin:-7px auto 8px}
-#auth h1{text-align:center;font-size:36px}
-#subtitle{display:none}
-#auth label{margin:12px 0}
-#auth label input{margin-top:4px;padding-block:9px;min-height:45px}
-#auth .pass input{padding-right:74px}
-#rules{line-height:1.2}
-#submit{font-size:22px;border-radius:24px}
-#auth .switch{margin-top:15px}
-#auth .switch button{padding-inline:3px}
-#workspace aside{background:#1f1f1f url("/valley.svg") center bottom / auto 178px no-repeat;padding-bottom:184px;gap:14px}
-#workspace aside .identity{flex-wrap:wrap}
-nav button {padding:10px 16px}
-#list{border-radius:16px}
-#page header{border-bottom:1px solid var(--edge);padding-bottom:18px}
-#page header p{margin:3px 0 0}
-#workspace aside img{width:152px}
-@media(max-height:760px),(max-width:850px){#workspace aside{padding-bottom:16px;background-image:none}#workspace aside img{width:110px}}
-@media(max-width:850px){nav button{font-size:18px;padding:8px 6px}#workspace aside .identity{flex-wrap:nowrap}#workspace aside{gap:7px}#account .art .cross{left:16px;top:12px}#auth{padding:24px}#account .sign{padding:64px 14px 28px}.metrics div{padding:7px}.metrics small{font-size:16px}#account{background-attachment:scroll}#page h1{font-size:36px}}
+@font-face {
+  font-family: Handjet;
+  src: url("/handjet.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+body,
+.ts-title {
+  font-family: Handjet, monospace;
+  font-size: 21px;
+  letter-spacing: 0.015em;
+}
+h1,
+.ts-title {
+  font-size: clamp(38px, 4vw, 50px);
+  letter-spacing: 0;
+}
+h2 {
+  font-size: 32px;
+}
+h3,
+.ts-folio article h3 {
+  font-size: 24px;
+}
+button,
+input,
+select,
+label,
+label input,
+label select,
+.actions button,
+.actions a,
+.switch,
+.switch button,
+.pass button {
+  font-size: 20px;
+}
+small,
+.fine,
+#rules,
+.error,
+.identity button,
+.badge,
+.ts-folio article small,
+table {
+  font-size: 17px;
+}
+input[type="password"],
+textarea,
+pre {
+  font-family: Consolas, monospace;
+}
+input[type="password"] {
+  font-size: 16px;
+}
+#account {
+  padding: 0;
+  display: grid;
+  grid-template-columns: 100%;
+  min-height: 100svh;
+  background: #122e2b url("/valley.svg") center/cover fixed;
+}
+#account .art {
+  position: absolute;
+  inset: 0 0 auto;
+  overflow: visible;
+  background: none;
+  border-radius: 0;
+  height: 0;
+  z-index: 2;
+  display: block;
+}
+#account .art .cross {
+  position: absolute;
+  left: 28px;
+  top: 20px;
+  right: auto;
+  display: flex;
+  align-items: center;
+  font-size: 20px;
+  padding: 6px 16px;
+  border-radius: 24px;
+  background: #102a2aab;
+}
+.art .legend {
+  display: none;
+}
+#account .sign {
+  padding: 74px 16px 48px;
+  display: grid;
+  place-items: center;
+}
+#auth {
+  width: min(420px, calc(100vw - 32px));
+  background: #191919;
+  border-radius: 28px;
+  padding: 28px 34px;
+  border: 1px solid #ffffff24;
+  box-shadow: 0 18px 48px #07191555;
+}
+#auth img {
+  display: block;
+  width: 182px;
+  margin: -7px auto 8px;
+}
+#auth h1 {
+  text-align: center;
+  font-size: 36px;
+}
+#subtitle {
+  display: none;
+}
+#auth label {
+  margin: 12px 0;
+}
+#auth label input {
+  margin-top: 4px;
+  padding-block: 9px;
+  min-height: 45px;
+}
+#auth .pass input {
+  padding-right: 74px;
+}
+#rules {
+  line-height: 1.2;
+}
+#submit {
+  font-size: 22px;
+  border-radius: 24px;
+}
+#auth .switch {
+  margin-top: 15px;
+}
+#auth .switch button {
+  padding-inline: 3px;
+}
+#workspace aside {
+  background: #1f1f1f url("/valley.svg") center bottom / auto 178px no-repeat;
+  padding-bottom: 184px;
+  gap: 14px;
+}
+#workspace aside .identity {
+  flex-wrap: wrap;
+}
+nav button {
+  padding: 10px 16px;
+}
+#list {
+  border-radius: 16px;
+}
+#page header {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 18px;
+}
+#page header p {
+  margin: 3px 0 0;
+}
+#workspace aside img {
+  width: 152px;
+}
+@media (max-height: 760px), (max-width: 850px) {
+  #workspace aside {
+    padding-bottom: 16px;
+    background-image: none;
+  }
+  #workspace aside img {
+    width: 110px;
+  }
+}
+@media (max-width: 850px) {
+  nav button {
+    font-size: 18px;
+    padding: 8px 6px;
+  }
+  #workspace aside .identity {
+    flex-wrap: nowrap;
+  }
+  #workspace aside {
+    gap: 7px;
+  }
+  #account .art .cross {
+    left: 16px;
+    top: 12px;
+  }
+  #auth {
+    padding: 24px;
+  }
+  #account .sign {
+    padding: 64px 14px 28px;
+  }
+  .metrics div {
+    padding: 7px;
+  }
+  .metrics small {
+    font-size: 16px;
+  }
+  #account {
+    background-attachment: scroll;
+  }
+  #page h1 {
+    font-size: 36px;
+  }
+}
+#landing {
+  background: #191919;
+}
+.vista {
+  background:
+    linear-gradient(180deg, #0e242945 36%, #10191833 70%, #191919),
+    url("/valley.svg") center/cover;
+  min-height: max(660px, 88svh);
+  padding: 24px 6%;
+  display: flex;
+  flex-direction: column;
+}
+.vista header {
+  font-size: 23px;
+  margin: 0;
+}
+.pitch {
+  margin: auto;
+  text-align: center;
+  padding: 24px 0 56px;
+}
+.pitch img {
+  width: min(235px, 64vw);
+}
+.pitch h1 {
+  font-size: clamp(50px, 7vw, 98px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: #fff9e9;
+  text-shadow: 0 2px 20px #163931;
+}
+.pitch p {
+  margin: 24px auto;
+  color: white;
+  max-width: 435px;
+  text-wrap: balance;
+  font-size: 23px;
+  text-shadow: 0 1px 5px #122524;
+}
+.pitch .row {
+  justify-content: center;
+}
+#landing .button {
+  border-radius: 100px;
+  padding: 12px 25px;
+  display: inline-block;
+}
+.pitch a:not(.primary) {
+  color: white;
+  background: #193732;
+}
+.guide {
+  max-width: 980px;
+  margin: auto;
+  padding: 20px 6% 96px;
+}
+.guide small {
+  color: var(--a);
+  display: block;
+  margin: 54px 0 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.guide h2 {
+  font-size: clamp(34px, 4vw, 48px);
+  line-height: 1.04;
+  margin-bottom: 20px;
+}
+.guide p {
+  max-width: 62ch;
+  color: #c0c8c5;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px;
+}
+.choices div {
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+.choices h3 {
+  color: var(--a);
+  margin-bottom: 5px;
+}
+.guide .button {
+  margin-top: 30px;
+}
+#workspace aside {
+  overflow: auto;
+}
+#page header {
+  padding: 24px 26px;
+  background:
+    linear-gradient(105deg, #191919 20%, #1919198a),
+    url("/valley.svg") center 56% / cover;
+  border-radius: 20px;
+  border: 0;
+}
+#page header p {
+  color: #d4dfd9;
+}
+#page .panel,
+.metrics div {
+  border-radius: 15px;
+}
+#page .metrics b {
+  font-size: 40px;
+  color: var(--a);
+  line-height: 1.12;
+}
+#page .actions {
+  gap: 7px;
+}
+#page .actions button,
+.actions a {
+  border-radius: 20px;
+}
+#page table {
+  font-variant-numeric: tabular-nums;
+}
+.meter {
+  display: block;
+  background: linear-gradient(
+    to right,
+    var(--wash) var(--pct),
+    transparent var(--pct)
+  );
+  padding: 2px 8px;
+}
+#online article,
+#blocked article {
+  padding: 12px 0;
+  border-radius: 0;
+  border-top: 1px solid var(--edge);
+}
+@media (max-width: 850px) {
+  .choices {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  #workspace nav {
+    flex-wrap: wrap;
+  }
+  #page header {
+    padding: 16px;
+  }
+  #workspace aside {
+    overflow: visible;
+  }
+  .panel table {
+    font-size: 15px;
+  }
+  #page .metrics b {
+    font-size: 29px;
+  }
+}
