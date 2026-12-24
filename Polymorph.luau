@@ -16031,24 +16031,59 @@ modules["Core.Window"] = function()
             local badge = UI.create(
                 "ImageLabel",
                 rail,
-                { BackgroundTransparency = 1, Size = px(26, 26), ScaleType = Enum.ScaleType.Fit, Visible = false }
+                {
+                    Name = "TitleLogo",
+                    BackgroundTransparency = 1,
+                    Size = px(26, 26),
+                    ScaleType = Enum.ScaleType.Fit,
+                    Visible = false,
+                }
             )
             local function placeLogo()
                 local max = self.sideWidth - (if o.Tag then 108 else 58)
                 title.Size = px(math.max(40, max), 26)
                 badge.Position = px(math.min(max, title.TextBounds.X) + 24, 15)
+                if self.pageBadge then
+                    local label = self.pageTitle
+                    self.pageBadge.Position = px(label.Position.X.Offset + label.TextBounds.X + 8, 28)
+                    self.pageBadge.Visible = not self.rail.Visible
+                        and label.TextBounds.X + 33 < label.AbsoluteSize.X / UI.scale(label)
+                end
             end
             m:Connect(title:GetPropertyChangedSignal("TextBounds"), placeLogo)
             placeLogo()
             m:Give(task.defer(function()
-                local ok, id = pcall(function()
-                    if type(o.TitleLogo) == "function" then return o.TitleLogo() end
-                    return o.TitleLogo
+                if m.dead then return end
+                local ok = pcall(function()
+                    local id = o.TitleLogo
+                    if type(id) == "function" then id = id() end
+                    if type(id) == "table" then
+                        local size = id.Size
+                        assert(size >= 1 and size <= 256 and #id.RGBA == size * size * 8)
+                        local im = m:Give(
+                            game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(size, size) })
+                        )
+                        local data = buffer.create(size * size * 4)
+                        for i = 0, buffer.len(data) - 1 do
+                            buffer.writeu8(data, i, tonumber(id.RGBA:sub(i * 2 + 1, i * 2 + 2), 16))
+                        end
+                        im:WritePixelsBuffer(Vector2.zero, im.Size, data)
+                        badge.ImageContent = Content.fromObject(im)
+                    else
+                        assert(id)
+                        badge.Image = if tonumber(id) then "rbxassetid://" .. tostring(id) else id
+                    end
                 end)
-                if ok and id and not m.dead then
-                    badge.Image = if tonumber(id) then "rbxassetid://" .. tostring(id) else id
-                    badge.Visible = true
-                end
+                if not ok or m.dead then return end
+                badge.Visible = true
+                local small = badge:Clone()
+                small.Size = px(23, 23)
+                small.Parent = self.pageTitle.Parent
+                self.pageBadge = small
+                m:Connect(self.pageTitle:GetPropertyChangedSignal("TextBounds"), placeLogo)
+                m:Connect(self.pageTitle:GetPropertyChangedSignal("AbsoluteSize"), placeLogo)
+                m:Connect(rail:GetPropertyChangedSignal("Visible"), placeLogo)
+                placeLogo()
             end))
         end
         if o.Tag then
