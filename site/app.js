@@ -1,3 +1,4 @@
+import { moveToSection } from "./motion.js";
 import { project } from "./project.js";
 import { dropdown, close } from "./dropdown.js";
 const $ = (s) => document.querySelector(s);
@@ -779,7 +780,9 @@ window.addEventListener("keydown", (e) => {
   }
 });
 $("#count").textContent = catalog.length;
-$("#element-list").replaceChildren(...catalog.map((name) => el("li", "", name)));
+$("#element-list").replaceChildren(
+  ...catalog.map((name) => el("li", "", name)),
+);
 const mode = $("#mode");
 const modePick = dropdown(
   "Source library",
@@ -800,6 +803,9 @@ function reset() {
   }
   $("#convert").disabled = false;
   $("#output").value = "";
+  $("#targetName").textContent = "Polymorph UI";
+  $("#miniOffer").hidden = true;
+  $("#swapTarget").onclick = null;
   $("#status").textContent = "";
   $("#notes").textContent = "";
   $("#mapping").replaceChildren();
@@ -910,6 +916,32 @@ $("#convert").onclick = () => {
     if (data.error) return fail(data.error);
     done();
     $("#output").value = data.out;
+    if (data.minis) {
+      const offer = $("#miniOffer"),
+        toggle = $("#swapTarget");
+      let compact = false;
+      offer.hidden = false;
+      function choose() {
+        $("#targetName").textContent = compact
+          ? "Polymorph Minis"
+          : "Polymorph UI";
+        toggle.textContent = compact ? "Use full UI" : "Use Minis";
+        const n = data.minis.controls;
+        $("#miniText").textContent = compact
+          ? "Minis selected for copy and download."
+          : n +
+            " control" +
+            (n === 1 ? "" : "s") +
+            " · This script fits a compact Minis window.";
+        $("#output").value = compact ? data.minis.out : data.out;
+      }
+      toggle.onclick = () => {
+        compact = !compact;
+        choose();
+        map.querySelector(".picked")?.click();
+      };
+      choose();
+    }
     $("#output").scrollTop = $("#output").scrollHeight;
     $("#status").textContent =
       data.types.join(" + ") +
@@ -951,7 +983,10 @@ $("#convert").onclick = () => {
 $("#clip").onclick = () => copy($("#output").value);
 $("#download").onclick = () => {
   const link = el("a");
-  link.download = "Polymorph.rebuilt.luau";
+  link.download =
+    $("#targetName").textContent === "Polymorph Minis"
+      ? "Minis.rebuilt.luau"
+      : "Polymorph.rebuilt.luau";
   link.href = URL.createObjectURL(
     new Blob([$("#output").value], { type: "text/plain" }),
   );
@@ -971,6 +1006,7 @@ function route() {
   (name === "example" ? $("#wide") : $("#mount")).append(ui);
   render();
   scrollTo(0, 0);
+  moveToSection(document.getElementById(name));
 }
 window.onhashchange = route;
 route();

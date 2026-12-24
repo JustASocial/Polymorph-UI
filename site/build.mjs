@@ -46,6 +46,7 @@ for (const [src, dest] of Object.entries({
   "index.html": "index.html",
   "styles.css": "styles.css",
   "app.js": "app.js",
+  "motion.js": "motion.js",
 }))
   cp(src, "public/" + dest);
 await build({

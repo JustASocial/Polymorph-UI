@@ -2168,3 +2168,37 @@ input[type="color"]::-webkit-color-swatch {
   overflow-wrap: anywhere;
   border-bottom: 1px solid #323232;
 }
+
+.custom-scroll { scrollbar-width: none !important; }
+.custom-scroll::-webkit-scrollbar { display: none; }
+.snake-scroll, .route-trace {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 99999;
+  pointer-events: none;
+  color: #93dfc9;
+}
+.snake-scroll {
+  width: 14px;
+  pointer-events: auto;
+  opacity: .73;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: opacity .16s;
+}
+.snake-scroll svg { display: block; pointer-events: none; }
+.snake-scroll.across { height: 14px; }
+.snake-scroll:hover,.snake-scroll.held {opacity:1}
+.snake-scroll.held {cursor:grabbing}
+.route-trace path {fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:38 140}
+#miniOffer:not([hidden]) {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  margin:12px 0;
+  font-size:14px;
+  color:var(--accent);
+}
+#swapTarget { background:#323232; color:inherit; border-radius:20px; padding:9px 16px; }

@@ -157,8 +157,9 @@ window:Tab({
           </div>
         </div>
         <details class="history">
-          <summary>Version history <span>v1.3.1</span></summary>
+          <summary>Version history <span>v1.4</span></summary>
           <ol>
+            <li><b>1.4</b><div><strong>Polymorph Minis</strong><p>Switch compatible Rayfield and WindUI scripts with up to eight controls to a compact window. Review both outputs before exporting.</p></div></li>
             <li><b>1.3.1</b><div><strong>Migration checks</strong><p>Flag duplicate names, unsupported methods and network dependencies. Check source and output syntax locally.</p></div></li>
             <li><b>1.3</b><div><strong>WindUI</strong><p>Keep nested sections, dropdown actions and profile controls. Navigation groups become page paths. Untitled groups stack vertically.</p></div></li>
             <li><b>1.2</b><div><strong>Fluent and Linoria</strong><p>Preserve option registries, multi-select values, key changes and dependent groups. Tabboxes become collapsible sections. Save managers use Polymorph profiles with a different file format.</p></div></li>
@@ -194,7 +195,7 @@ window:Tab({
           </article>
           <article>
             <div class="row">
-              <strong>Polymorph UI</strong
+              <strong id="targetName">Polymorph UI</strong
               ><button id="clip" disabled>Copy</button
               ><button id="download" disabled>Download</button>
             </div>
@@ -211,6 +212,10 @@ window:Tab({
         <div class="row run">
           <button class="primary" id="convert">Rebuild script</button
           ><span id="status" role="status"></span>
+        </div>
+        <div id="miniOffer" hidden>
+          <span id="miniText"></span>
+          <button type="button" id="swapTarget">Use Minis</button>
         </div>
         <div id="mapping"></div>
         <div id="notes"></div>

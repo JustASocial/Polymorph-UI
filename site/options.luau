@@ -106,6 +106,8 @@ local function __polyOptions(kind, source, method, raw, extra)
 		end
 	elseif kind == "Slider" then
 		if o.Range then
+			o.Min, o.Max = o.Min or o.Range[1], o.Max or o.Range[2]
+			o.Step = o.Step or o.Increment
 			o.Increment = o.Increment or o.Step
 		end
 		if o.Min and o.Max and not o.Range then

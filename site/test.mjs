@@ -129,6 +129,26 @@ t:Toggle({Flag="test"})
 t:UnknownWidget({})`);
   assert.ok(wind.notes.some((s) => s.includes("Duplicate flag")));
   assert.ok(wind.notes.some((s) => s.includes("UnknownWidget")));
+  for (const [url, window, tab, control] of [
+    ["https://sirius.menu/gen2", "name", "CreateTab", "CreateToggle"],
+    ["https://sirius.menu/rayfield", "Name", "CreateTab", "CreateToggle"],
+    [
+      "https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+      "Title",
+      "Tab",
+      "Toggle",
+    ],
+  ]) {
+    const sample = `local UI=loadstring(game:HttpGet("${url}"))()
+local w=UI:CreateWindow({${window}="Tools"})
+local tab=w:${tab}({${window}="Main"})
+local toggle=tab:${control}({${window}="Enabled",Callback=function(v) print(v) end})`;
+    assert.ok((await run(sample)).minis?.out.includes("Polymorph-Minis"));
+    assert.equal(
+      (await run(sample.replace('"Tools"', '"Tools",KeySystem=true'))).minis,
+      null,
+    );
+  }
   assert.ok((await run("local = ")).error);
   if (!process.env.PARSER_ONLY) {
     await page.evaluate(() => document.fonts.ready);
@@ -152,11 +172,30 @@ t:UnknownWidget({})`);
     await page.click('#wide .navbtn:text("Profiles")');
     await page.click('a[href="#elements"]');
     await page.screenshot({ path: "elements.png" });
-    const { catalog } = JSON.parse(await readFile("public/catalog.json", "utf8"));
-    assert.deepEqual(await page.locator("#element-list li").allTextContents(), catalog);
-    assert.equal(await page.locator("#elements :is(img,button,input)").count(), 0);
+    const thumb = page.locator("body > .snake-scroll:visible").first();
+    const rect = await thumb.boundingBox();
+    await page.mouse.move(rect.x + 7, rect.y + 9);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + 7, rect.y + 100);
+    await page.mouse.up();
+    assert.ok(await page.evaluate(() => scrollY > 0));
+    const { catalog } = JSON.parse(
+      await readFile("public/catalog.json", "utf8"),
+    );
+    assert.deepEqual(
+      await page.locator("#element-list li").allTextContents(),
+      catalog,
+    );
+    assert.equal(
+      await page.locator("#elements :is(img,button,input)").count(),
+      0,
+    );
     await page.setViewportSize({ width: 390, height: 854 });
-    assert.ok(await page.locator("#element-list").evaluate(n => n.scrollWidth <= n.clientWidth));
+    assert.ok(
+      await page
+        .locator("#element-list")
+        .evaluate((n) => n.scrollWidth <= n.clientWidth),
+    );
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.click('a[href="#rebuilder"]');
     await page.click(".history summary");
@@ -167,6 +206,19 @@ t:UnknownWidget({})`);
     await page.waitForFunction(
       () => document.querySelector("#output").value.length > 0,
     );
+    const full = await page.inputValue("#output");
+    assert.ok(
+      await page.locator("#miniOffer").isVisible(),
+      await page.textContent("#notes"),
+    );
+    await page.click("#swapTarget");
+    assert.match(
+      await page.inputValue("#output"),
+      /Polymorph-Minis\/main\/Minis.luau/,
+    );
+    await page.click("#swapTarget");
+    assert.equal(await page.inputValue("#output"), full);
+    assert.ok(await page.locator(".snake-scroll:visible").count());
     await page.screenshot({ path: "editor.png" });
     await page.setViewportSize({ width: 390, height: 854 });
     await page.click(".brand");

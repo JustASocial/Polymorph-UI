@@ -7,6 +7,15 @@ import adapter from "./options.luau";
 const url =
   "https://raw.githubusercontent.com/JustASocial/Polymorph-UI/main/Polymorph.luau";
 const loader = 'assert(loadstring(game:HttpGet("' + url + '")))()';
+const miniLoader = loader.replace(
+  "Polymorph-UI/main/Polymorph.luau",
+  "Polymorph-Minis/main/Minis.luau",
+);
+const miniControls = new Set(
+  "Button Toggle Slider Dropdown Input Paragraph Colorpicker Keybind CardCheckbox Dividers ImageCard CodeBlock PlayerPicker".split(
+    " ",
+  ),
+);
 const aliases = {
   ColorPicker: "Colorpicker",
   KeyBind: "Keybind",
@@ -103,6 +112,8 @@ export async function setup() {
           CreateWindow: "CreateWindow",
         };
 
+        let miniSafe =
+          input.length <= 6000 && !/\b(?:for|while|repeat)\b/.test(input);
         let fn = "__polyOptions";
         while (input.includes(fn)) fn += "_";
         function warn(n, message) {
@@ -128,6 +139,12 @@ export async function setup() {
           if (a.type === "table_constructor") {
             for (const f of a.namedChildren) {
               const key = field(f, "name")?.text;
+              if (
+                /^(flag|keysystem|keysettings|configuration|configurationsaving|folder|togglekey|toggleuikeybind|sideBarLayout|size|action)$/i.test(
+                  key,
+                )
+              )
+                miniSafe = false;
               if (
                 key?.toLowerCase() === "flag" &&
                 field(f, "value")?.type === "string"
@@ -420,6 +437,12 @@ export async function setup() {
               const { type, lib } = receiver;
               let target = method.replace(/^Create/, "");
               const original = target;
+              if (!(
+                (type === "lib" && target === "Window") ||
+                (type === "win" && target === "Tab") ||
+                (type === "tab" && miniControls.has(aliases[target] || target))
+              ))
+                miniSafe = false;
               target = aliases[target] || target;
               if (
                 type === "control" &&
@@ -561,8 +584,26 @@ export async function setup() {
             out.slice(prefix.length);
         }
         vm.loadstring(out, "Converted", true);
+        let minis = null;
+        const controls = mapping.filter((m) => miniControls.has(m.to)).length;
+        if (
+          miniSafe &&
+          !compat &&
+          !notes.length &&
+          types.size === 1 &&
+          mapping.filter((m) => m.to === "CreateWindow").length === 1 &&
+          mapping.filter((m) => m.to === "Tab").length <= 3 &&
+          controls >= 1 &&
+          controls <= 8 &&
+          out.split(loader).length === 2
+        ) {
+          const compact = out.replace(loader, miniLoader);
+          vm.loadstring(compact, "Minis", true);
+          minis = { out: compact, controls };
+        }
         return {
           out,
+          minis,
           notes,
           mapping,
           offset: out.split("\n").length - input.split("\n").length,
