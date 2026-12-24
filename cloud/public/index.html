@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Polymorph Cloud Scripts</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <main id="account">
+      <div class="art">
+        <div class="sky" aria-hidden="true"></div>
+        <a class="cross" href="https://polymorph-ui.jpjgho.workers.dev/"
+          >Polymorph UI <span>↗</span></a
+        >
+
+        <div class="legend"><i></i> Luau script hosting</div>
+      </div>
+      <div class="sign">
+        <form id="auth"><img src="/mark.svg" alt="Polymorph Cloud Scripts" />
+          <h1 id="welcome">Create account</h1>
+          <p id="subtitle">Your personal workspace for Luau scripts.</p>
+          <label
+            >Username<input
+              name="name"
+              required
+              autocomplete="username"
+              minlength="3"
+              maxlength="24"
+              pattern="[a-zA-Z0-9_]{3,24}"
+              placeholder="Choose a username"
+          /></label>
+          <label id="optional"
+            >Email <small>Optional</small
+            ><input
+              type="email"
+              name="email"
+              autocomplete="email"
+              placeholder="you@example.com"
+              maxlength="254"
+          /></label>
+          <label
+            >Password
+            <div class="pass">
+              <input
+                name="password"
+                type="password"
+                required
+                autocomplete="new-password"
+                maxlength="160"
+                placeholder="Enter your password"
+              /><button id="show" type="button">Show</button>
+            </div></label
+          >
+          <div id="rules">
+            <div class="strength"><i></i><i></i><i></i><i></i></div>
+            Use at least 15 characters, uppercase and lowercase letters, a
+            number and a symbol. Leave out your username.
+          </div>
+          <div class="error" role="alert"></div>
+          <button class="primary" id="submit">Create account</button>
+          <div class="switch">
+            <span id="hint">Already registered?</span>
+            <button id="switch" type="button">Sign in</button>
+          </div>
+        </form>
+      </div>
+    </main>
+    <main id="workspace" hidden>
+      <aside>
+        <img src="/mark.svg" alt="Polymorph Cloud Scripts" />
+        <nav></nav>
+        <a class="cross" href="https://polymorph-ui.jpjgho.workers.dev/"
+          >Polymorph UI ↗</a
+        >
+        <div class="identity"><b></b><button id="logout">Sign out</button></div>
+      </aside>
+      <div id="page"></div>
+    </main>
+    <dialog id="modal"></dialog>
+    <div id="notice" role="status"></div>
+  </body>
+</html>

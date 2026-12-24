@@ -1,0 +1,25 @@
+{
+  "name": "polymorph-cloud-scripts",
+  "main": "worker.js",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "polymorph-cloud-scripts",
+      "database_id": "a629c8a2-bdc0-491c-95bd-e5e3c36ad1eb"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "17 4 * * *"
+    ]
+  }
+}

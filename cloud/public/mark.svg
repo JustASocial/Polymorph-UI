@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 184" width="360" height="184">
+<title>Polymorph Cloud Scripts</title>
+<defs><linearGradient id="cloud" x2=".8" y2="1"><stop stop-color="#f0fff9"/><stop offset="1" stop-color="#b3e8da"/></linearGradient><linearGradient id="scale" x2="1" y2="1"><stop stop-color="#a2edd3"/><stop offset=".44" stop-color="#49ba98"/><stop offset="1" stop-color="#18765f"/></linearGradient></defs>
+<path d="M66 138C-7 121 4 58 122 39L148 52C68 62 8 89 66 138" fill="#287960"/>
+<path d="M78 141a42 42 0 0 1-5-84 47 47 0 0 1 61-28c32-44 112-28 123 22 71-9 85 90 23 90Z" fill="url(#cloud)"/>
+<path d="M28 103C14 182 328 171 330 86c1-22-21-38-48-45l-25-3-15-14 40 4c61 9 89 58 52 96C271 188 23 201 28 103Z" fill="url(#scale)"/>
+<path d="M35 130c40 42 183 40 256 6-54 32-209 52-256-6Z" fill="#f3c878"/>
+<path d="m291 30-28-14-35 5-23 16 24 11 25-2 17 10 3-10 35 6Z" fill="url(#scale)"/>
+<path d="m205 37 40 2 17-5-12 12 3 6-21-6Z" fill="#145546"/>
+<path d="m226 31 16-6-4 8-7 1Z" fill="#133b34"/><path d="m229 32 7-2-2 4Z" fill="#f9d780"/>
+<path d="m232 43-3 10-5-12Z" fill="#fff9db"/>
+<g fill="#113d34" font-family="Arial, sans-serif" font-weight="700" text-anchor="middle">
+<text x="179" y="94" font-size="44" letter-spacing="-2">Polymorph</text>
+<text x="180" y="122" font-size="19" letter-spacing="3.1">CLOUD SCRIPTS</text></g></svg>
