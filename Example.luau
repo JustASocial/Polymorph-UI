@@ -536,7 +536,6 @@ window = Polymorph:CreateWindow({
             "Tooltips",
             "Transfer settings",
             "Transitions",
-            "Type RESET to restore default colors",
             "Type a label and press Enter",
             "Undo",
             "Unload",
@@ -2111,8 +2110,9 @@ local gallery = (function()
         })
         overlays:KeySystem({
             Trigger = "Key system",
-            Title = "Type RESET to restore default colors",
-            Steps = { "Key", "Verify", "Done" },
+            Title = "Restore default colors",
+            Subtitle = "Local confirmation",
+            Note = "Type RESET to restore the default palette. This demo does not issue access keys.",
             VerifyTitle = "Verify",
             Verify = function(value)
                 return value == "RESET", if value == "RESET" then "Done" else "Incorrect code"

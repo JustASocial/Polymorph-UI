@@ -2856,6 +2856,7 @@ modules["Components.Dialog"] = function()
                 item.Root.Position = px(16, y)
                 return item
             end
+            if gate then return getModule("Core.AccessPanel")(c, o, body, t, pop, add) end
             if not (menu or popup or tip or drawer or gate or o.Build) then
                 local actions = o.Buttons or { { Title = "OK" } }
                 local danger = false
@@ -2977,48 +2978,7 @@ modules["Components.Dialog"] = function()
                 desc.TextWrapped = true
                 desc.TextYAlignment = Enum.TextYAlignment.Top
             end
-            if gate then
-                local steps =
-                    add("Stepper", { Items = o.Steps or { "Get key", "Verify", "Continue" }, Value = 2 }, 52, 50)
-                steps:Lock()
-                local segmented =
-                    add("SegmentedKeyInput", { Groups = o.Groups, Digits = o.Digits, Paste = o.Paste }, 113, 39)
-                local capsule = add("PasswordInput", { Placeholder = "Access key", Copy = false }, 160, 38)
-                local result =
-                    t.text(body, o.Desc or o.BindingLabel or "", d(1, -40, 0, 28), px(20, 203), "Sub", 13)
-                local selected = segmented
-                for _, field in { segmented, capsule } do
-                    pop.maid:Connect(field.Changed, function()
-                        selected = field
-                    end)
-                end
-                if o.GetKey then
-                    t.button(body, "Get key", "Card", "Text", 999, px(102, 36), px(16, 240), o.GetKey)
-                end
-                local verify = add("Button", {
-                    Title = o.VerifyTitle or "Verify",
-                    Async = function()
-                        if not o.Verify then
-                            result.Text = "Verification unavailable"
-                            return false
-                        end
-                        local valid, message = o.Verify(selected:Get())
-                        if pop.closed then return false end
-                        result.Text = message or (if valid == true then "Verified" else "Invalid key")
-                        if valid == true then
-                            steps:Set(3, true)
-                            c:Emit(true)
-                            pop:Close()
-                        end
-                        return valid == true
-                    end,
-                    OnError = function(e)
-                        if e then result.Text = "Verification failed" end
-                    end,
-                }, 240, 36)
-                verify.Root.Size = px(150, 36)
-                verify.Root.Position = d(1, -166, 0, 240)
-            elseif tip then
+            if tip then
                 if o.Action then
                     t.button(
                         body,
@@ -3099,7 +3059,7 @@ modules["Components.Dialog"] = function()
             if self.locked or (self.popup and not self.popup.closed) then return end
             local h = if tip
                 then (if o.Action then 114 elseif o.Desc then 83 else 34)
-                elseif gate then 294
+                elseif gate then 428
                 elseif drawer then 410
                 elseif menu then 16 + #(o.Items or {}) * 35
                 elseif popup then 109 + #(o.Items or {}) * 40
@@ -3112,10 +3072,11 @@ modules["Components.Dialog"] = function()
             self.value = true
             self:Show(anchor, {
                 Kind = mode,
-                CenterOn = o.Window and o.Window.Root,
+                MinWidth = if gate then 470 else nil,
+                CenterOn = not gate and o.Window and o.Window.Root,
                 Edge = o.Edge,
                 Point = point,
-                Width = o.Width or (if menu then 210 elseif popup or tip then 285 else 396),
+                Width = o.Width or (if gate then 532 elseif menu then 210 elseif popup or tip then 285 else 396),
                 Height = o.PanelHeight or h,
                 Radius = o.Radius or (if tip or menu then 14 else 21),
                 Pool = if tip then "Tooltip" else nil,
@@ -4268,7 +4229,7 @@ modules["Components.Input"] = function()
         end
         if password then mask = u.text(field, "", box.Size, box.Position, "Text", 16) end
         local strength
-        if password then strength = u.box(field, "Mint", 2, px(0, 2), d(0, 16, 1, -2)) end
+        if password and not o.AccessKey then strength = u.box(field, "Mint", 2, px(0, 2), d(0, 16, 1, -2)) end
         local syncing = false
         local focus = false
         function c:Focus()
@@ -7551,6 +7512,266 @@ modules["Components.XYPad"] = function()
         end)
     end
     return XYPad
+end
+modules["Core.AccessPanel"] = function()
+    local UI = getModule("Core.UI")
+    local Motion = getModule("Core.Motion")
+    local Providers = getModule("Core.KeyProviders")
+    local Host = getModule("Core.Host")
+    local px, d = UI.px, UI.d
+    return function(c, o, body, t, pop, add)
+        local m = pop.maid
+        local providers = Providers.list(o)
+        local index, busy, ticket = 1, false, 0
+        local hero = t.box(body, "Tonal", 22, d(1, -32, 0, 124), px(16, 16))
+        hero.ClipsDescendants = true
+        UI.create("UIGradient", hero, { Rotation = 21, Transparency = NumberSequence.new(0.05, 0.52) })
+        local badge = t.box(hero, "Primary", 20, px(58, 58), px(24, 33))
+        UI.centered(t.icon(badge, "gravity:key", nil, 30, "Ink"))
+        local title = t.text(hero, o.Title or "Unlock workspace", d(1, -150, 0, 40), px(99, 28), "Text", 23, true)
+        local subtitle = t.text(
+            hero,
+            o.Subtitle or o.BindingLabel or "Verify your access to continue",
+            d(1, -140, 0, 26),
+            px(100, 67),
+            "Sub",
+            14
+        )
+        local orbit = {}
+        for i = 1, 7 do
+            local n = 3 + i % 3 * 2
+            local dot = t.box(hero, if i % 2 == 0 then "Primary" else "Mint", 99, px(n, n))
+            dot.BackgroundTransparency = 0.24 + i * 0.055
+            orbit[i] = dot
+        end
+        local elapsed = 0
+        local function step(dt)
+            elapsed += dt
+            for i, dot in orbit do
+                local angle = i * 2.4 + elapsed * 0.36
+                dot.Position = d(1, -41 + math.sin(angle) * 29, 0, 60 + math.cos(angle) * 49)
+            end
+        end
+        step(0)
+        Motion.loop(m, hero, step)
+        local shift = Motion.value(m, 0, "entrance", function(x)
+            badge.Position = px(24, 33 + math.round((1 - x) * 18))
+            title.TextTransparency = math.clamp(1 - x, 0, 1)
+            subtitle.TextTransparency = math.clamp(1 - x * 1.1, 0, 1)
+        end)
+        shift(1)
+        if o.Dismiss ~= false or o.Cancel then
+            t.iconButton(hero, "close", d(1, -40, 0, 10), 28, function()
+                ticket += 1
+                if o.Cancel then
+                    o.Cancel()
+                else
+                    pop:Close()
+                end
+            end, "Text")
+        end
+        local desc = t.text(
+            body,
+            o.Note or o.Desc or "Enter the key issued for this workspace.",
+            d(1, -72, 0, 44),
+            px(36, 150),
+            "Sub",
+            15
+        )
+        desc.TextWrapped = true
+        local verify, update
+        local status = t.text(body, "", d(1, -72, 0, 38), px(36, 299), "Sub", 14)
+        status.TextWrapped = true
+        local input = add("PasswordInput", {
+            Placeholder = "Enter access key",
+            Prefix = "Key",
+            Copy = false,
+            AccessKey = true,
+            OnSubmit = function()
+                if verify and not busy then verify:Press() end
+            end,
+        }, 244, 48)
+        input.Root.Position = px(36, 244)
+        input.Root.Size = d(1, -72, 0, 48)
+        local shake = Motion.value(m, 0, "press", function(x)
+            input.Root.Position = px(36 + math.round(x), 244)
+        end)
+        local function info(msg, color)
+            status.Text = msg
+            t.bind(status, "TextColor3", color or "Sub")
+        end
+        local selector, label = t.button(body, "", "High", "Text", 14, d(1, -72, 0, 36), px(36, 198), function()
+            if busy or #providers < 2 then return end
+            index = index % #providers + 1
+            input:Set("", true)
+            update()
+        end)
+        selector.Interactable = #providers > 1
+        local get = t.button(body, "Get key", "Tonal", "Text", 18, d(0.38, -41, 0, 48), px(36, 347), function()
+            if busy then return end
+            local p = providers[index]
+            if not p then return end
+            if type(p.GetKey) == "function" then
+                local ok = pcall(p.GetKey)
+                if not ok and not pop.closed then info("Could not open provider", "Coral") end
+            elseif type(p.GetKey) == "string" and p.GetKey:match("^https://") then
+                info(if Host.copy(p.GetKey) then "Provider link copied" else "Clipboard unavailable")
+            else
+                info("Provider link unavailable", "Coral")
+            end
+        end)
+        local function finish(id, ok, message)
+            if id ~= ticket or pop.closed or m.dead then return end
+            ticket += 1
+            input:Set("", true)
+            if ok then
+                verify:Success()
+                info("Access granted", "Mint")
+                m:Give(task.delay(if Motion.reduced then 0 else 0.42, function()
+                    if not pop.closed and not m.dead then
+                        pop:Close()
+                        c:Emit(true)
+                    end
+                end))
+            else
+                verify:Loading(false)
+                busy = false
+                input:Unlock()
+                info(message or "The key was not accepted. Try again.", "Coral")
+                if not Motion.reduced then
+                    shake(-7, true)
+                    shake(0)
+                end
+            end
+        end
+        verify = add("Button", {
+            Title = o.VerifyTitle or "Verify access",
+            Variant = "Filled",
+            Callback = function()
+                if busy or pop.closed then return end
+                local value = input:Get()
+                if value == "" then
+                    info("Enter your access key", "Coral")
+                    input:Focus()
+                    return
+                end
+                if #providers == 0 then
+                    info("No provider configured", "Coral")
+                    return
+                end
+                busy = true
+                ticket += 1
+                local id = ticket
+                local p = providers[index]
+                input:Lock()
+                verify:Loading()
+                info("Checking access…")
+                m:Give(
+                    task.delay(math.clamp(tonumber(o.Timeout) or 15, 2, 60), function()
+                        finish(id, false, "The provider timed out. Try again.")
+                    end),
+                    "keyTimeout"
+                )
+                m:Give(
+                    task.defer(function()
+                        local ok, accepted, message = pcall(Providers.check, p, value)
+                        if pop.closed or m.dead or id ~= ticket then return end
+                        m:Remove("keyTimeout")
+                        local note = if not ok
+                            then "The provider is unavailable. Try again."
+                            elseif type(message) == "string" and not message:find(value, 1, true) then message:sub(
+                                1,
+                                108
+                            )
+                            else nil
+                        finish(id, ok and accepted == true, note)
+                    end),
+                    "keyCheck"
+                )
+            end,
+        }, 347, 48)
+        update = function()
+            local p = providers[index]
+            local link = p and p.GetKey ~= nil
+            label.Text = if p
+                then p.Name .. (if #providers > 1
+                    then "    ·    " .. index .. " / " .. #providers .. "    ›"
+                    else "")
+                else "Unavailable"
+            get.Visible = link == true
+            verify.Root.Position = if link then d(0.38, 6, 0, 347) else px(36, 347)
+            verify.Root.Size = if link then d(0.62, -42, 0, 48) else d(1, -72, 0, 48)
+            info(if #providers > 1 then "Select the provider above to switch" else "")
+        end
+        update()
+    end
+end
+modules["Core.AccessServer"] = function()
+    -- Server-only authorization. Never place the issuer's credentials in a replicated script.
+    return function(options)
+        local players = game:GetService("Players")
+        local storage = game:GetService("ReplicatedStorage")
+        assert(
+            game:GetService("RunService"):IsServer() and type(options.Verify) == "function",
+            "Server verifier required"
+        )
+        local name = options.Name or "PolymorphAccess"
+        assert(not storage:FindFirstChild(name), "Access endpoint already exists")
+        local remote = Instance.new("RemoteFunction")
+        remote.Name = name
+        local sessions = {}
+        local access = {}
+        function access:Allowed(player)
+            local state = sessions[player]
+            return state ~= nil and state.untilTime > os.clock() and player.Parent == players
+        end
+        function access:Revoke(player)
+            sessions[player] = nil
+        end
+        local leave = players.PlayerRemoving:Connect(function(player)
+            access:Revoke(player)
+        end)
+        remote.OnServerInvoke = function(player, value)
+            if
+                player.Parent ~= players
+                or type(value) ~= "string"
+                or #value < 1
+                or #value > 512
+                or value:find("%c")
+                or not utf8.len(value)
+            then
+                return false
+            end
+            local state = sessions[player]
+            if not state then
+                state = { untilTime = 0, nextTry = 0, failures = 0 }
+                sessions[player] = state
+            end
+            if state.busy or os.clock() < state.nextTry then return false end
+            state.busy = true
+            local ok, valid, ttl = pcall(options.Verify, player, value)
+            state.busy = false
+            if sessions[player] ~= state or player.Parent ~= players then return false end
+            local limit = math.clamp(options.SessionSeconds or 900, 1, 86400)
+            if ttl == nil then ttl = limit end
+            if ok and valid == true and type(ttl) == "number" and ttl > 0 then
+                state.untilTime = os.clock() + math.min(ttl, limit)
+                state.failures = 0
+                state.nextTry = os.clock() + 1
+                return true
+            end
+            state.failures = math.min(6, state.failures + 1)
+            state.nextTry = os.clock() + 2 ^ (state.failures - 1)
+            return false
+        end
+        function access:Destroy()
+            leave:Disconnect()
+            remote:Destroy()
+            table.clear(sessions)
+        end
+        remote.Parent = storage
+        return access
+    end
 end
 modules["Core.AudioLibrary"] = function()
     --!optimize 2
@@ -11475,6 +11696,54 @@ modules["Core.Icons"] = function()
         return paths
     end
 end
+modules["Core.KeyProviders"] = function()
+    -- Only a positive verdict grants the local UI. Server permissions remain separate.
+    local Providers = {}
+    function Providers.list(settings)
+        local source = settings.Providers or { settings.Provider or settings }
+        local result = {}
+        for _, item in source do
+            local p = if type(item) == "table" then table.clone(item) else { Name = tostring(item) }
+            p.Name = p.Name or p.Provider or "Access key"
+            if item == settings then
+                p.Name = settings.ProviderName
+                    or (if p.Remote then "Server" elseif p.Api then "Luarmor" else "Access key")
+            end
+            p.GetKey = p.GetKey or p.Url or settings.GetKey or settings.KeyUrl
+            if item ~= settings and not settings.Providers then
+                p.Api = p.Api or settings.Api
+                p.Remote = p.Remote or settings.Remote
+                p.Verify = p.Verify or settings.Verify
+            end
+            table.insert(result, p)
+        end
+        return result
+    end
+    function Providers.check(p, value)
+        if type(value) ~= "string" or #value == 0 or #value > 512 or value:find("%c") then
+            return false, "Enter a valid key"
+        end
+        if p.Remote then
+            local remote = p.Remote
+            if type(remote) == "string" then
+                remote = game:GetService("ReplicatedStorage"):FindFirstChild(remote)
+            end
+            if not remote or not remote:IsA("RemoteFunction") then return false, "Access server unavailable" end
+            return remote:InvokeServer(value) == true
+        end
+        if p.Verify then return p.Verify(value) end
+        if p.Api and p.Name:lower() == "luarmor" then
+            local status = p.Api.check_key(value)
+            return type(status) == "table" and status.code == "KEY_VALID"
+        end
+        if p.GrabKeyFromSite then return false, "Configure a verifier instead of a key list URL" end
+        local keys = p.Key or p.keys
+        if type(keys) == "string" then return value == keys end
+        if type(keys) == "table" then return table.find(keys, value) ~= nil end
+        return false, "Verification unavailable"
+    end
+    return Providers
+end
 modules["Core.Languages"] = function()
     --!optimize 2
     local Http = game:GetService("HttpService")
@@ -13118,56 +13387,43 @@ modules["Core.Persistence"] = function()
         if not w.options.profileName then return end
         manager.active = name
         if w.options.autoLoad then
-            w.m:Give(task.defer(function()
+            local function load()
                 local ok, err = w:Load(name)
                 if not ok and err ~= "Unknown profile" and not w.dead then manager.Changed:Fire("error", err) end
+            end
+            w.m:Give(task.defer(function()
+                if w.gated then
+                    w.pendingLoad = load
+                else
+                    load()
+                end
             end))
         end
     end
     -- Static codes are only for a local interface lock. Privileged actions must be authorized on the server.
     function Persistence.gate(w, settings)
         local k = settings or {}
-        local allow = k.Key or k.keys or {}
-        if type(allow) == "string" then allow = { allow } end
-        local remember = if k.SaveKey and not k.Verify then files("access-" .. (k.FileName or "Gate")) else nil
-        local savedVersion = 0
-        local function verify(value)
-            if type(value) ~= "string" or value == "" then return false, "Enter a key" end
-            if k.Verify then return k.Verify(value) end
-            if k.GrabKeyFromSite then return false, "Provide KeySettings.Verify" end
-            if table.find(allow, value) then return true, "Key accepted" end
-            return false, "Invalid key"
-        end
-        if remember then
-            local ok, loaded, saved = pcall(remember, "load", "code")
-            if ok and loaded then
-                savedVersion = saved.version
-                if verify(saved.json) then return end
-            end
-        end
         w.gated = true
         w:Close()
         w.reopen.Root.Visible = false
-        local panel = w:KeySystem({
-            Title = k.Title or "Access",
-            Desc = k.Note or k.Subtitle,
-            BindingLabel = k.Subtitle,
-            Dismiss = false,
-            GetKey = k.GetKey,
-            VerifyTitle = k.VerifyTitle or "Verify",
-            Steps = k.Steps or { "Key", "Verify", "Access" },
-            Verify = function(value)
-                local success, reason = verify(value)
-                if success == true and remember then pcall(remember, "save", "code", value, savedVersion) end
-                return success, reason
-            end,
-            Callback = function()
-                w.gated = false
-                w:Open()
-                if k.OnVerified then k.OnVerified() end
-            end,
-        })
-        w.Gate = panel
+        local opts = table.clone(k)
+        opts.Title = k.Title or "Unlock workspace"
+        opts.Subtitle = k.Subtitle or w.options.Title
+        opts.Dismiss = false
+        opts.Cancel = function()
+            w:Destroy()
+        end
+        opts.Callback = function(valid)
+            if valid ~= true or w.dead or not w.gated then return end
+            w.gated = false
+            w:Open()
+            if w.pendingLoad then
+                w.pendingLoad()
+                w.pendingLoad = nil
+            end
+            if k.OnVerified then k.OnVerified() end
+        end
+        w.Gate = w:KeySystem(opts)
     end
     return Persistence
 end
@@ -15583,6 +15839,7 @@ modules["Core.Wardrobe"] = function()
             end
         end
     end
+    wardrobe.InstallAccess = getModule("Core.AccessServer")
     return wardrobe
 end
 modules["Core.Widgets"] = function()

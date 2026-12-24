@@ -43,19 +43,41 @@ Save, load, delete and rename return a success flag followed by a result or erro
 
 ```lua
 local window = UI:CreateWindow({
-    Title = "Preferences",
-    KeySystem = true,
+    Title = "Preferences", KeySystem = true,
     KeySettings = {
-        Title = "Workspace access",
-        Subtitle = "Shared preview",
-        Note = "Enter the preview code",
-        FileName = "Demo",
-        SaveKey = false,
-        Key = { "POLY" },
+        Title = "Workspace access", Subtitle = "Members",
+        Note = "Enter the key linked to your Roblox account.",
+        Timeout = 15,
+        Providers = {
+            {Name = "Membership", Remote = "PolymorphAccess"},
+        },
+        OnVerified = function() print("Window unlocked") end,
     },
 })
 ```
 
-This example uses a public test code. The built-in form accepts a compact key or a segmented entry. `SaveKey = true` stores a local static code in plaintext and checks it against the current list on the next launch. Only use it with non-sensitive codes.
+The prompt masks the input, clears it after each attempt and ignores stale responses. Press Enter or Verify. With multiple providers the provider button cycles through them. Set GetKey to an HTTPS acquisition page or a callback. Give each provider its own verifier. A local verification result opens the window only.
 
-Client-side checks can hide the interface but cannot grant trusted permissions. To validate access with your own service, supply `KeySettings.Verify(value)` returning a boolean and a message. Enforce protected actions on the server. Custom verification does not persist the submitted key. `GetKey` and `OnVerified` accept callbacks. Remote key-list downloads are unsupported.
+Supported providers
+
+- Pass Remote as a RemoteFunction or its name in ReplicatedStorage. The server receives the actual player and the entered code.
+- Pass Name = "Luarmor" and Api = your initialized [Luarmor SDK](https://docs.luarmor.net/luarmor-user-manual-and-f.a.q). Only KEY_VALID succeeds. Keep publisher credentials on your backend.
+- Supply Verify = function(value) for your own provider. Return true for success or false and a short public error. Never include a key in the response.
+- A static Key string or list remains available for public demos. Anyone with the client can read it. SaveKey no longer writes or loads plaintext keys. Delete old saved code files and rotate any sensitive keys used with earlier versions. Remote lists of valid keys are unsupported.
+
+## Server authority
+
+Server code can install a RemoteFunction with the same library. Keep the verifier implementation in server-only storage. It must check the player ID, expiry and revocation with your issuer and atomically redeem one-use keys when required.
+
+```lua
+local UI = require(game.ReplicatedStorage.Polymorph)
+local issuer = require(game.ServerScriptService.KeyIssuer)
+local access = UI.InstallAccess({
+    Name = "PolymorphAccess", SessionSeconds = 900,
+    Verify = function(player, key)
+        return issuer:Redeem(player.UserId, key)
+    end,
+})
+```
+
+KeyIssuer is your server integration. Return a boolean and optionally the remaining lifetime in seconds. Call `access:Allowed(player)` on the server before every privileged action, alongside ordinary validation. Revoke a session with `access:Revoke(player)`. Destroy the endpoint with `access:Destroy()`. Requests are limited per player and a disconnect invalidates the session. A standalone client cannot enforce server authorization, conceal data already delivered to that client or protect a public script against modification.
