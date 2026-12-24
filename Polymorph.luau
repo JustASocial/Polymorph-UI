@@ -12495,7 +12495,7 @@ modules["Core.Ornaments"] = function()
             v.Parent = parent
             return v
         end
-        if not w.options.Tag then
+        if not w.options.Tag and not w.options.TitleLogo then
             local badge = scope:Give(ornament(w.rail, 21, second))
             badge.Position = d(1, -23, 0, 28)
             badge.Visible = w.sideWidth >= 176 and not w.options.Tag

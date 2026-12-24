@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+public/
+*.tgz
+desktop.png
+small.png
+elements.png
+editor.png

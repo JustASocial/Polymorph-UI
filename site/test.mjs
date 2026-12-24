@@ -1,0 +1,148 @@
+import { chromium } from "playwright-core";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+const server = createServer(async (req, res) => {
+  try {
+    const filename = req.url === "/" ? "index.html" : req.url.slice(1);
+    if (!/^[a-zA-Z0-9._-]+$/.test(filename)) throw Error();
+    const contents = await readFile("public/" + filename);
+    res.setHeader(
+      "Content-Type",
+      {
+        wasm: "application/wasm",
+        png: "image/png",
+        svg: "image/svg+xml",
+        js: "text/javascript",
+        css: "text/css",
+        html: "text/html",
+      }[filename.split(".").pop()] || "text/plain",
+    );
+    res.end(contents);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const browser = await chromium.launch({
+  executablePath:
+    process.env.CHROME ||
+    "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  headless: true,
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1360, height: 814 },
+  });
+  page.setDefaultTimeout(12500);
+  page.on("pageerror", (e) => console.error(e.message.slice(0, 200)));
+  page.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 230));
+  });
+  await page.goto(
+    process.env.URL || "http://127.0.0.1:" + server.address().port,
+  );
+  async function run(input) {
+    const x = await page.evaluate(
+      (input) =>
+        new Promise((resolve, reject) => {
+          const worker = new Worker("/worker.js", { type: "module" });
+          worker.onmessage = (e) => {
+            worker.terminate();
+            resolve(e.data);
+          };
+          worker.onerror = (e) => reject(Error(e.message));
+          worker.postMessage({ input, mode: "Auto" });
+          setTimeout(() => reject(Error("Timeout")), 10000);
+        }),
+      input,
+    );
+    console.log(x.error || [x.types, x.count, x.notes, x.out.slice(-175)]);
+    return x;
+  }
+  const prefix =
+    'local R=loadstring(game:HttpGet("https://sirius.menu/rayfield"))()\n';
+  const x = await run(
+    prefix +
+      `local w=R:CreateWindow({Name="Тест"})
+local tab=w:CreateTab("Home",42)
+local other="tab:CreateButton()" -- tab:CreateButton()
+tab:CreateToggle({Name="Enabled",CurrentValue=false,Callback=function(v)
+ R:Notify({Title=tostring(v)})
+end})
+local function untouched(tab) tab:CreateButton({}) end`,
+  );
+  assert.equal(x.count, 4);
+  assert.ok(x.out.includes("function untouched(tab) tab:CreateButton({})"));
+  assert.ok(x.out.includes('local other="tab:CreateButton()"'));
+  assert.equal(
+    (
+      await run(
+        prefix.replace("rayfield", "gen2") +
+          `local win=R:CreateWindow({name="Hi"})
+local t=win:CreateTab({name="Test"})
+t:CreateSlider{min=0,max=50,callback=function(x)print(x)end}`,
+      )
+    ).count,
+    3,
+  );
+  assert.equal(
+    (
+      await run(`local WindUI=require(script.WindUI)
+local w=WindUI:CreateWindow({Title="Example"})
+local t=w:Tab({Title="Home"})
+local s=t:Section({Title="More"})
+s:Toggle({Title="Show",Value=true})
+t:UnknownWidget({})`)
+    ).count,
+    4,
+  );
+  assert.ok((await run("local = ")).error);
+  if (!process.env.PARSER_ONLY) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: "desktop.png" });
+    await page.evaluate(async () => document.fonts.ready);
+    await page
+      .context()
+      .grantPermissions(["clipboard-write", "clipboard-read"]);
+    await page.click("#copy");
+    const output = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(output.includes('Title = "Inputs"'));
+    await (
+      await import("node:fs/promises")
+    ).writeFile("../tools/preview-check.luau", output);
+    await page.click('.navbtn:text("Appearance")');
+    await page.click(".swatches button:nth-child(4)");
+    await page.click(".ui .drop");
+    await page.click('.picklist button:text-is("Teal")');
+    await page.click('button:text-is("Top")');
+    await page.click('a[href="#example"]');
+    await page.click('#wide .navbtn:text("Profiles")');
+    await page.click('a[href="#elements"]');
+    await page.screenshot({ path: "elements.png" });
+    await page.fill("#filter", "Slider");
+    assert.equal(await page.locator(".demo").count(), 88);
+    await page.click('#grid .demo:visible button:text-is("Source")');
+    await page.locator("dialog.sourceview").waitFor();
+    await page.click('dialog.sourceview button:text-is("Close")');
+    await page.click('a[href="#rebuilder"]');
+    await page.click("#sample");
+    await page.click("#convert");
+    await page.waitForFunction(
+      () => document.querySelector("#output").value.length > 0,
+    );
+    await page.screenshot({ path: "editor.png" });
+    await page.setViewportSize({ width: 390, height: 854 });
+    await page.click(".brand");
+    await page.click("#reset");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: "small.png", fullPage: false });
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      390,
+    );
+  }
+} finally {
+  await browser.close();
+  server.close();
+}

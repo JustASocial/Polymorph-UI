@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#191919" />
+    <title>Polymorph UI · Roblox interface library</title>
+    <link rel="icon" href="snake.png" />
+    <link rel="stylesheet" href="font.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="#home"
+          ><img src="wordmark.png" alt="Polymorph UI"
+        /></a>
+        <div class="links">
+          <a href="#home">Overview</a><a href="#example">Playground</a
+          ><a href="#elements">Elements</a><a href="#rebuilder">Rebuilder</a>
+        </div>
+        <a class="external" href="https://github.com/JustASocial/Polymorph-UI"
+          ><img src="github.svg" alt="" width="20" height="20" /> GitHub</a
+        >
+      </nav>
+    </header>
+    <main>
+      <section id="home">
+        <div class="intro">
+          <div class="mast"><h1 class="ts-title">Polymorph UI</h1></div>
+          <p>
+            One Luau file for your Roblox interface.<br />Try the controls and
+            copy your settings into a working script.
+          </p>
+        </div>
+        <div class="pair">
+          <div class="program">
+            <div class="filebar">
+              <span>Window.luau</span
+              ><button id="copy" class="ts-button primary">
+                <span>Copy script</span>
+              </button>
+            </div>
+            <pre
+              id="snippet"
+              tabindex="0"
+              aria-label="Live window settings"
+            ></pre>
+            <div class="programFoot">
+              <button id="reset">Reset</button
+              ><a href="Polymorph.luau" download>Download library</a>
+            </div>
+          </div>
+          <div class="result"><div id="mount"></div></div>
+        </div>
+        <div class="below">
+          <a href="#example">Open full playground</a
+          ><a href="#rebuilder">Convert a WindUI or Rayfield script</a>
+        </div>
+        <div class="story">
+          <div>
+            <h2>Build your first window</h2>
+            <p>
+              Load the library, add a tab and connect a slider to the camera’s
+              field of view.
+            </p>
+            <a class="btn" href="Polymorph.luau" download
+              >Download Polymorph.luau</a
+            >
+          </div>
+          <pre>
+local UI = assert(loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/JustASocial/Polymorph-UI/main/Polymorph.luau"
+)))()
+local window = UI:CreateWindow({Title = "Camera"})
+local tab = window:Tab("View")
+
+tab:Slider({
+    Title = "Field of view", Min = 40, Max = 100,
+    Value = workspace.CurrentCamera.FieldOfView,
+    Callback = function(v)
+        workspace.CurrentCamera.FieldOfView = v
+    end,
+})</pre>
+        </div>
+        <div class="story mini">
+          <div>
+            <h2>Just a few controls?</h2>
+            <p>
+              Minis fits a timer, a row of shortcuts or a small tool into a
+              draggable panel. Add tabs when you need them.
+            </p>
+            <a class="btn" href="https://github.com/JustASocial/Polymorph-Minis"
+              >Explore Minis</a
+            >
+          </div>
+          <div class="miniPair">
+            <img loading="lazy" src="minis.png" alt="Settings" /><img
+              loading="lazy"
+              src="session.png"
+              alt="Session"
+            />
+          </div>
+        </div>
+        <div class="story">
+          <div>
+            <h2>Move an existing UI</h2>
+            <p>
+              Rebuilder reads a WindUI or Rayfield file, translates supported
+              calls and highlights lines that need a decision.
+            </p>
+            <a class="btn" href="#rebuilder">Open Rebuilder</a>
+          </div>
+          <pre>
+-- Rayfield
+window:CreateTab("Home", 4483362458)
+
+-- Polymorph
+window:Tab({
+    Title = "Home", Icon = 4483362458,
+})</pre>
+        </div>
+      </section>
+      <section id="example">
+        <div class="heading">
+          <div><h2>Playground</h2></div>
+          <a class="btn" download href="Example.luau">Roblox example</a>
+        </div>
+        <div id="wide"></div>
+        <p class="fine">
+          This browser edition uses local profiles, keyboard shortcuts and
+          pointer input. Open Example.luau in Roblox for avatars, game audio,
+          server data and world lighting.
+        </p>
+      </section>
+      <section id="elements">
+        <div class="heading">
+          <h2>Elements <em id="count"></em></h2>
+          <input
+            placeholder="Find a constructor"
+            type="search"
+            id="filter"
+            aria-label="Filter elements"
+          />
+        </div>
+        <p>
+          Captured in Roblox with the Teal theme. Choose Try for the browser
+          controls or Source for the Luau implementation.
+        </p>
+        <div id="grid"></div>
+        <pre id="source" hidden></pre>
+      </section>
+      <section id="rebuilder">
+        <div class="rebuildIntro">
+          <div>
+            <h2>Rebuilder</h2>
+            <p>
+              Convert a Luau file locally. Your script stays in this tab and is
+              never executed. Review flagged calls and test behavior in Roblox.
+            </p>
+          </div>
+          <div class="rebuildArt">
+            <span>WindUI</span><span>Rayfield</span
+            ><svg viewBox="0 0 170 100" aria-hidden="true">
+              <path
+                d="M0 25C95 25 65 50 170 50 M0 75C95 75 65 50 170 50"
+              /></svg
+            ><img src="snake.png" alt="" />
+          </div>
+        </div>
+        <div class="editors">
+          <article>
+            <div class="row">
+              <select id="mode" aria-label="Source library">
+                <option>Auto</option>
+                <option>WindUI</option>
+                <option>Rayfield v1</option>
+                <option>Rayfield v2</option></select
+              ><button id="sample">Example</button
+              ><button id="upload">Open file</button
+              ><input id="file" type="file" accept=".luau,.lua,.txt" hidden />
+            </div>
+            <textarea
+              id="input"
+              wrap="off"
+              aria-label="Source script"
+              spellcheck="false"
+              placeholder="Paste or drop your .lua or .luau file here"
+            ></textarea>
+          </article>
+          <article>
+            <div class="row">
+              <strong>Polymorph UI</strong
+              ><button id="clip" disabled>Copy</button
+              ><button id="download" disabled>Download</button>
+            </div>
+            <textarea
+              id="output"
+              wrap="off"
+              readonly
+              aria-label="Converted script"
+              spellcheck="false"
+              placeholder="Converted Luau"
+            ></textarea>
+          </article>
+        </div>
+        <div class="row run">
+          <button class="primary" id="convert">Rebuild script</button
+          ><span id="status" role="status"></span>
+        </div>
+        <div id="mapping"></div>
+        <div id="notes"></div>
+      </section>
+      <footer>
+        <a href="https://github.com/JustASocial/Polymorph-UI/tree/main/docs"
+          >Documentation</a
+        ><a href="https://github.com/JustASocial/Polymorph-Minis">Minis</a
+        ><a
+          href="https://github.com/JustASocial/Polymorph-UI/tree/main/skills/polymorph-ui"
+          >AI skill</a
+        ><a href="#rebuilder">Rebuilder</a>
+      </footer>
+    </main>
+    <div id="toast" role="status"></div>
+    <dialog id="dialog">
+      <form method="dialog">
+        <h3></h3>
+        <p></p>
+        <div class="row">
+          <button value="cancel">Cancel</button
+          ><button class="primary" value="ok">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
