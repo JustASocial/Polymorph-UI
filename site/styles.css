@@ -2153,3 +2153,18 @@ input[type="color"]::-webkit-color-swatch {
 #rebuilder .history p { margin: 4px 0 0; font-size: 14px; max-width: 77ch; line-height: 1.5; }
 .history .sources { display: flex; gap: 8px 16px; flex-wrap: wrap; padding: 8px 0; }
 .history a:hover { text-decoration: underline; }
+
+#element-list {
+  list-style: none;
+  padding: 0;
+  margin: 28px 0 48px;
+  columns: 220px 4;
+  column-gap: 36px;
+}
+#element-list li {
+  break-inside: avoid;
+  padding: 10px 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid #323232;
+}

@@ -20,7 +20,7 @@
 
 [Lighting and weather](docs/appearance.md#shaders) · [Cursor trails](docs/appearance.md#pointers-and-trails) · [Header actions and widgets](docs/appearance.md#header-and-sidebar)
 
-[Website](https://polymorph-ui.jpjgho.workers.dev/) · [Rebuilder](https://polymorph-ui.jpjgho.workers.dev/#rebuilder) · [Interactive controls](https://polymorph-ui.jpjgho.workers.dev/#elements) · [Minis](https://github.com/JustASocial/Polymorph-Minis) · [AI skill](skills/polymorph-ui/SKILL.md)
+[Website](https://polymorph-ui.jpjgho.workers.dev/) · [Rebuilder](https://polymorph-ui.jpjgho.workers.dev/#rebuilder) · [Elements](https://polymorph-ui.jpjgho.workers.dev/#elements) · [Minis](https://github.com/JustASocial/Polymorph-Minis) · [AI skill](skills/polymorph-ui/SKILL.md)
 
 ## Run the example
 

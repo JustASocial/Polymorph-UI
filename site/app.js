@@ -1,6 +1,5 @@
 import { project } from "./project.js";
 import { dropdown, close } from "./dropdown.js";
-import { gallery } from "./gallery.js";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const el = (tag, c, t) => {
@@ -779,7 +778,8 @@ window.addEventListener("keydown", (e) => {
     render();
   }
 });
-gallery(catalog, { el, btn, field, dropdown, copy, ask, toast });
+$("#count").textContent = catalog.length;
+$("#element-list").replaceChildren(...catalog.map((name) => el("li", "", name)));
 const mode = $("#mode");
 const modePick = dropdown(
   "Source library",

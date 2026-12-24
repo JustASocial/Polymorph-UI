@@ -4,10 +4,12 @@ import {
   readFileSync as read,
   writeFileSync as write,
   mkdirSync,
+  rmSync,
 } from "node:fs";
 mkdirSync("public", { recursive: true });
 for (let i = 1; i <= 8; i++)
-  cp("teal" + i + ".png", "public/teal" + i + ".png");
+  rmSync("public/teal" + i + ".png", { force: true });
+rmSync("public/gallery.js", { force: true });
 cp("wordmark.png", "public/wordmark.png");
 const catalog = [
   ...read("../Polymorph.luau", "utf8").matchAll(
@@ -37,7 +39,6 @@ for (const [src, dest] of Object.entries({
   "../docs/published.png": "published.png",
   "../docs/buttons.png": "buttons.png",
   "../docs/backgrounds.png": "backgrounds.png",
-  "gallery.js": "gallery.js",
   "dropdown.js": "dropdown.js",
   "project.js": "project.js",
   "font.css": "font.css",
