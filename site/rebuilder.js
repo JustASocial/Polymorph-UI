@@ -1,3 +1,4 @@
+import bridge from "./bridge.luau";
 // Rewrite only calls whose receiver can be traced to a known UI loader.
 // The parser supplies UTF-16 offsets; slices always reference the original input.
 import { Parser, Language } from "web-tree-sitter";
@@ -40,6 +41,8 @@ const known = new Set(
     .split(" "),
 );
 function family(s) {
+  if (/dawid-scripts\/fluent|^fluent$/i.test(s))return "Fluent";
+  if (/linorialib/i.test(s))return "Linoria";
   if (/windui/i.test(s)) return "WindUI";
   if (/sirius\.menu\/gen2|rayfield[-_ ]?(?:gen|v)?2/i.test(s))
     return "Rayfield v2";
@@ -72,6 +75,11 @@ export async function setup() {
         let count = 0,
           helper = false;
         const flags = new Set();
+        let compat=null,ownerName=null;
+        const linoria=/linorialib/i.test(input)
+        const extras=new Set(["Fluent","Linoria"])
+        const names={AddColorPicker:"Colorpicker",AddKeyPicker:"Keybind",AddLeftGroupbox:"Section",AddRightGroupbox:"Section",AddLeftTabbox:"Column",AddRightTabbox:"Column",AddLabel:"Paragraph",AddDivider:"Dividers",SetValue:"Set",SetValueRGB:"Set",OnChanged:"Changed",OnClick:"OnPress",AddDependencyBox:"Section",SetupDependencies:"Changed",CreateWindow:"CreateWindow"}
+        
         let fn = "__polyOptions";
         while (input.includes(fn)) fn += "_";
         function warn(n, message) {
@@ -170,12 +178,26 @@ export async function setup() {
                 v.type === "function_call" &&
                 /^(?:loadstring|require)\s*\(/.test(raw)
               ) {
-                const detected = family(raw) || family(id);
+                if(compat&&/^(SaveManager|ThemeManager|InterfaceManager)$/.test(id)){
+                  patch(v,ownerName+".Managers."+id);
+                  warn(v,"Replaced "+id+" with built-in settings. Existing files use a different format.");
+                  return null
+                }
+                const detected = family(raw) || family(id) || (linoria&&id==="Library"?"Linoria":null);
                 if (
                   detected ||
                   (mode !== "Auto" && /^(ui|lib|library)$/i.test(id))
                 ) {
                   const lib = choose(detected);
+                  if(extras.has(lib)){
+                    compat=lib;ownerName=id;types.add(lib);helper=true;
+                    patch(v,fn+"Bridge("+JSON.stringify(lib)+", "+loader+", "+fn+")")
+                    if(lib==="Linoria"){
+                      insert(v.endIndex,"; local Options, Toggles = "+id+".Options, "+id+".Toggles")
+                      warn(v,"Tabboxes use expandable groups. Check nested dependencies and shortcuts.")
+                    }
+                    return null
+                  }
                   patch(v, loader);
                   types.add(lib);
                   if (!detected)
@@ -218,6 +240,13 @@ export async function setup() {
             const receiver = visit(obj, scope);
             const method = token.text;
             let result;
+            if(compat&&!receiver){
+              const target=names[method]||method.replace(/^Add/,"")
+              if(regular.has(target)||names[method]||["Tab","Dialog","Notify","Column"].includes(target)){
+                mapping.push({from:method,to:target,row:token.startPosition.row})
+                count++
+              }else if(/^Add[A-Z]/.test(method))warn(token,"Check unrecognized "+method)
+            }
             if (receiver) {
               const { type, lib } = receiver;
               let target = method.replace(/^Create/, "");
@@ -306,7 +335,7 @@ export async function setup() {
                 options(n, target, lib, original);
                 count++;
               }
-            } else if (
+            } else if (!compat &&
               /^(CreateWindow|CreateTab|CreateToggle|CreateSlider|CreateButton)$/.test(
                 method,
               )
@@ -346,7 +375,7 @@ export async function setup() {
           const prefix = out.match(/^(?:[ \t]*--![^\n]*\n)*/)[0];
           out =
             prefix +
-            adapter.replaceAll("__polyOptions", fn) +
+            adapter.replaceAll("__polyOptions", fn) + (compat?"\n"+bridge.replaceAll("__poly",fn):"") +
             "\n" +
             out.slice(prefix.length);
         }

@@ -814,6 +814,25 @@ $("#sample").onclick = () => {
   )
     return;
   reset();
+  const mode = $("#mode").value;
+  if (mode === "Fluent" || mode === "Linoria") {
+    const fluent = mode === "Fluent";
+    const source = fluent
+      ? "https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"
+      : "https://raw.githubusercontent.com/violin-suzutsuki/LinoriaLib/main/Library.lua";
+    $("#input").value = `local Library = loadstring(game:HttpGet("${source}"))()
+local window = Library:CreateWindow({Title = "Camera", AutoShow = true})
+local view = window:AddTab(${fluent ? '{Title = "View"}' : '"Main"):AddLeftGroupbox("View"'})
+
+view:AddSlider("FOV", {
+    ${fluent ? "Title" : "Text"} = "Field of view",
+    Min = 40, Max = 100, Default = 70, Rounding = 0,
+    Callback = function(value)
+        workspace.CurrentCamera.FieldOfView = value
+    end,
+})`;
+    return;
+  }
   const wind = $("#mode").value === "WindUI",
     gen = $("#mode").value === "Rayfield v2";
   const path = wind
