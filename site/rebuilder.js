@@ -105,7 +105,7 @@ export async function setup() {
                 if (flags.has(id)) warn(f, "Duplicate control flag " + id);
                 flags.add(id);
               }
-              if (key?.toLowerCase() === "keysystem")
+              if (key?.toLowerCase() === "keysystem" && field(f,"value")?.text!=="false")
                 warn(f, "Verify the key configuration and ownership checks");
               if (key && !known.has(key.toLowerCase()))
                 warn(f, "Review " + kind + "." + key + " (preserved)");
@@ -223,7 +223,9 @@ export async function setup() {
               let target = method.replace(/^Create/, "");
               const original = target;
               target = aliases[target] || target;
-              if (type === "lib" && target === "Window") {
+              if(type==="control" && method==="Set" && receiver.kind==="Dropdown" && lib==="Rayfield v1" && receiver.single && args(n)[0]?.type==="table_constructor"){
+                wrap(args(n)[0],"(",")[1]")
+              } else if (type === "lib" && target === "Window") {
                 target = "CreateWindow";
                 result = { type: "win", lib };
               } else if (type === "win" && target === "Tab")
@@ -235,7 +237,7 @@ export async function setup() {
                 result = {
                   type: target === "Section" ? "section" : "control",
                   lib,
-                  kind: target,
+                  kind: target, single:target==="Dropdown" && /MultipleOptions\s*=\s*false/.test(n.text),
                 };
               else if (
                 target === "Notify" &&

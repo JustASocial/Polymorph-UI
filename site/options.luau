@@ -15,13 +15,17 @@ local function __polyOptions(kind, source, method, raw, extra)
         placeholdertext="Placeholder", placeholder="Placeholder", currentkeybind="Value",
         currentoption="Value", duration="Duration", image="Icon", expanded="Expanded",
         theme="Theme", toggleuikeybind="ToggleKey", togglekey="ToggleKey", keysystem="KeySystem",
-        keysettings="KeySettings", color="Color", searchable="Searchable", disabled="Locked",
+        keysettings="KeySettings", subtitle="Tag", text="Content", keybind="Value", color="Color", searchable="Searchable", disabled="Locked",
     }
     for k,v in raw do
         local dest = type(k) == "string" and names[string.lower(k)]
         if dest and o[dest] == nil then o[dest] = v end
     end
     if kind == "CreateWindow" then
+        if o.KeySettings and o.KeySettings.SaveKey then
+            o.KeySettings=table.clone(o.KeySettings)
+            o.KeySettings.SaveKey=false
+        end
         if o.Folder and not (o.configuration or o.ConfigurationSaving) then
             o.configuration = {customFolder=o.Folder, fileName="Default"}
         end
@@ -54,6 +58,7 @@ local function __polyOptions(kind, source, method, raw, extra)
         end
     elseif kind == "Slider" then
         if o.Range then o.Increment = o.Increment or o.Step end
+        if o.Min and o.Max and not o.Range then o.Step = o.Step or o.Increment end
         if type(o.Value) == "table" and o.Value.Min then
             o.Min, o.Max, o.Step = o.Value.Min, o.Value.Max, o.Step or o.Value.Step
             o.Value = o.Value.Default
