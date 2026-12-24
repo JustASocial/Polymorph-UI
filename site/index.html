@@ -56,7 +56,7 @@
         </div>
         <div class="below">
           <a href="#example">Open full playground</a
-          ><a href="#rebuilder">Convert a WindUI or Rayfield script</a>
+          ><a href="#rebuilder">Convert a script with Rebuilder</a>
         </div>
         <div class="story">
           <div>
@@ -107,7 +107,7 @@ tab:Slider({
           <div>
             <h2>Move an existing UI</h2>
             <p>
-              Rebuilder reads a WindUI or Rayfield file, translates supported
+              Rebuilder reads Rayfield, WindUI, Fluent and Linoria scripts, translates supported
               calls and highlights lines that need a decision.
             </p>
             <a class="btn" href="#rebuilder">Open Rebuilder</a>
@@ -169,6 +169,22 @@ window:Tab({
             ><img src="snake.png" alt="" />
           </div>
         </div>
+        <details class="history">
+          <summary>Version history <span>v1.3.1</span></summary>
+          <ol>
+            <li><b>1.3.1</b><div><strong>Migration checks</strong><p>Flag duplicate names, unsupported methods and network dependencies. Check source and output syntax locally.</p></div></li>
+            <li><b>1.3</b><div><strong>WindUI</strong><p>Keep nested sections, dropdown actions and profile controls. Navigation groups become page paths. Untitled groups stack vertically.</p></div></li>
+            <li><b>1.2</b><div><strong>Fluent and Linoria</strong><p>Preserve option registries, multi-select values, key changes and dependent groups. Tabboxes become collapsible sections. Save managers use Polymorph profiles with a different file format.</p></div></li>
+            <li><b>1.1</b><div><strong>Rayfield v1 and v2</strong><p>Normalize both naming conventions, slider ranges and single-selection callbacks. Check custom themes and access settings before publishing.</p></div></li>
+          </ol>
+          <div class="sources">Source examples
+            <a href="https://github.com/SiriusSoftwareLtd/Rayfield/blob/main/example.lua">Rayfield v1</a>
+            <a href="https://docs.sirius.menu/rayfield-gen2">Rayfield v2</a>
+            <a href="https://github.com/Footagesus/WindUI/blob/main/main.client.lua">WindUI</a>
+            <a href="https://github.com/dawid-scripts/Fluent/blob/master/Example.lua">Fluent</a>
+            <a href="https://github.com/violin-suzutsuki/LinoriaLib/blob/main/Example.lua">Linoria</a>
+          </div>
+        </details>
         <div class="editors">
           <article>
             <div class="row">

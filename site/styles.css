@@ -2143,3 +2143,13 @@ input[type="color"]::-webkit-color-swatch {
     flex-shrink: 0;
   }
 }
+
+.history { margin: 0 0 20px; font-size: 14px; }
+.history summary { cursor: pointer; width: fit-content; color: var(--accent); padding: 8px 0; }
+.history summary span { font-size: 12px; margin-left: 6px; background: #323232; border-radius: 14px; padding: 4px 10px; }
+.history ol { margin: 12px 0; padding: 0; list-style: none; }
+.history li { display: grid; grid-template-columns: 64px 1fr; padding: 12px 0; }
+.history b, .history a { color: var(--accent); }
+#rebuilder .history p { margin: 4px 0 0; font-size: 14px; max-width: 77ch; line-height: 1.5; }
+.history .sources { display: flex; gap: 8px 16px; flex-wrap: wrap; padding: 8px 0; }
+.history a:hover { text-decoration: underline; }

@@ -41,8 +41,8 @@ const known = new Set(
     .split(" "),
 );
 function family(s) {
-  if (/dawid-scripts\/fluent|^fluent$/i.test(s))return "Fluent";
-  if (/linorialib/i.test(s))return "Linoria";
+  if (/dawid-scripts\/fluent|^fluent$/i.test(s)) return "Fluent";
+  if (/linorialib/i.test(s)) return "Linoria";
   if (/windui/i.test(s)) return "WindUI";
   if (/sirius\.menu\/gen2|rayfield[-_ ]?(?:gen|v)?2/i.test(s))
     return "Rayfield v2";
@@ -75,12 +75,34 @@ export async function setup() {
         let count = 0,
           helper = false;
         const flags = new Set();
-        let compat=null,ownerName=null;
-        const linoria=/linorialib/i.test(input)
-        const extras=new Set(["Fluent","Linoria"])
-        if (/\.Creator\b|:(?:Group|Section|Tag|Popup|Space)\s*\(|\.ConfigManager\b/.test(input)) extras.add("WindUI")
-        const names={AddColorPicker:"Colorpicker",AddKeyPicker:"Keybind",AddLeftGroupbox:"Section",AddRightGroupbox:"Section",AddLeftTabbox:"Column",AddRightTabbox:"Column",AddLabel:"Paragraph",AddDivider:"Dividers",SetValue:"Set",SetValueRGB:"Set",OnChanged:"Changed",OnClick:"OnPress",AddDependencyBox:"Section",SetupDependencies:"Changed",CreateWindow:"CreateWindow"}
-        
+        let compat = null,
+          ownerName = null;
+        const linoria = /linorialib/i.test(input);
+        const extras = new Set(["Fluent", "Linoria"]);
+        if (
+          /\.Creator\b|:(?:Group|Section|Tag|Popup|Space)\s*\(|\.ConfigManager\b/.test(
+            input,
+          )
+        )
+          extras.add("WindUI");
+        const names = {
+          AddColorPicker: "Colorpicker",
+          AddKeyPicker: "Keybind",
+          AddLeftGroupbox: "Section",
+          AddRightGroupbox: "Section",
+          AddLeftTabbox: "Column",
+          AddRightTabbox: "Column",
+          AddLabel: "Paragraph",
+          AddDivider: "Dividers",
+          SetValue: "Set",
+          SetValueRGB: "Set",
+          OnChanged: "Changed",
+          OnClick: "OnPress",
+          AddDependencyBox: "Section",
+          SetupDependencies: "Changed",
+          CreateWindow: "CreateWindow",
+        };
+
         let fn = "__polyOptions";
         while (input.includes(fn)) fn += "_";
         function warn(n, message) {
@@ -114,7 +136,10 @@ export async function setup() {
                 if (flags.has(id)) warn(f, "Duplicate control flag " + id);
                 flags.add(id);
               }
-              if (key?.toLowerCase() === "keysystem" && field(f,"value")?.text!=="false")
+              if (
+                key?.toLowerCase() === "keysystem" &&
+                field(f, "value")?.text !== "false"
+              )
                 warn(f, "Verify the key configuration and ownership checks");
               if (key && !known.has(key.toLowerCase()))
                 warn(f, "Review " + kind + "." + key + " (preserved)");
@@ -179,29 +204,97 @@ export async function setup() {
                 v.type === "function_call" &&
                 /^(?:loadstring|require)\s*\(/.test(raw)
               ) {
-                if(compat&&/^(SaveManager|ThemeManager|InterfaceManager)$/.test(id)){
-                  patch(v,ownerName+".Managers."+id);
-                  warn(v,"Replaced "+id+" with built-in settings. Existing files use a different format.");
-                  return null
+                if (
+                  compat &&
+                  /^(SaveManager|ThemeManager|InterfaceManager)$/.test(id) &&
+                  raw.includes(id)
+                ) {
+                  patch(v, ownerName + ".Managers." + id);
+                  warn(
+                    v,
+                    "Replaced " +
+                      id +
+                      " with built-in settings. Existing files use a different format.",
+                  );
+                  return null;
                 }
-                const detected = family(raw) || family(id) || (linoria&&id==="Library"?"Linoria":null);
+                const detected =
+                  family(raw) ||
+                  family(id) ||
+                  (linoria && id === "Library" && raw.includes("Library.lua")
+                    ? "Linoria"
+                    : null);
                 if (
                   detected ||
                   (mode !== "Auto" && /^(ui|lib|library)$/i.test(id))
                 ) {
                   const lib = choose(detected);
-                  if(extras.has(lib)){
-                    if (!types.has(lib) && lib==="WindUI") {
-                      warn(v,"Navigation sections become page paths. Untitled groups flow vertically. Check external images and icon packs.")
-                      if(input.includes("Creator.Request"))warn(v,"External requests remain in the original callbacks. Review network calls before running.")
+                  if (extras.has(lib)) {
+                    if (
+                      lib === "WindUI" &&
+                      id === "WindUI" &&
+                      raw.startsWith("require") &&
+                      raw.includes('WaitForChild("WindUI")')
+                    ) {
+                      // WindUI's example tries the relative development module before either public loader.
+                      let block = n.parent;
+                      while (block && block.type !== "do_statement")
+                        block = block.parent;
+                      const localInit = block
+                        ?.descendantsOfType("function_call")
+                        .find((call) => call.text === 'require("./src/Init")');
+                      if (
+                        localInit &&
+                        /if\s+ok\s+then\s+WindUI\s*=\s*result\s+else/.test(
+                          block.text,
+                        )
+                      )
+                        patch(
+                          localInit,
+                          fn + 'Bridge("WindUI", ' + loader + ", " + fn + ")",
+                        );
                     }
-                    compat=lib;ownerName=id;types.add(lib);helper=true;
-                    patch(v,fn+"Bridge("+JSON.stringify(lib)+", "+loader+", "+fn+")")
-                    if(lib==="Linoria"){
-                      insert(v.endIndex,"; local Options, Toggles = "+id+".Options, "+id+".Toggles")
-                      warn(v,"Tabboxes use expandable groups. Check nested dependencies and shortcuts.")
+                    if (!types.has(lib) && lib === "WindUI") {
+                      warn(
+                        v,
+                        "Navigation sections become page paths. Untitled groups flow vertically. Check external images and icon packs.",
+                      );
+                      if (input.includes("Creator.Request"))
+                        warn(
+                          v,
+                          "External requests remain in the original callbacks. Review network calls before running.",
+                        );
                     }
-                    return null
+                    compat = lib;
+                    ownerName = id;
+                    types.add(lib);
+                    helper = true;
+                    patch(
+                      v,
+                      fn +
+                        "Bridge(" +
+                        JSON.stringify(lib) +
+                        ", " +
+                        loader +
+                        ", " +
+                        fn +
+                        ")",
+                    );
+                    if (lib === "Linoria") {
+                      insert(
+                        v.endIndex,
+                        "; local Options, Toggles = " +
+                          id +
+                          ".Options, " +
+                          id +
+                          ".Toggles",
+                      );
+                      warn(
+                        v,
+                        "Tabboxes use expandable groups. Check nested dependencies and shortcuts.",
+                      );
+                    }
+                    return null;
                   }
                   patch(v, loader);
                   types.add(lib);
@@ -245,27 +338,98 @@ export async function setup() {
             const receiver = visit(obj, scope);
             const method = token.text;
             let result;
-            if(compat&&!receiver){
-              const target=names[method]||({Group:"Group",Image:"ImageCard",Space:"Paragraph",Select:"Set",Highlight:"Success",Popup:"Dialog",Tag:"Tag",SetToggleKey:"SetShortcut",SetUIScale:"SetScale",SetPanelBackground:"Background"})[method]||method.replace(/^Add/,"")
-              if (method==="Toggle"||method==="Dropdown"||method==="Slider"||method==="Input"||method==="Keybind"||method==="Colorpicker"){
-                for(const f of args(n)[0]?.namedChildren || []){
-                  const id=f.text.match(/^Flag\s*=\s*["']([^"']+)["']/)?.[1]
-                  if(id && flags.has(id))warn(f,"Duplicate flag "+id+" receives a numbered suffix.")
-                  if(id)flags.add(id)
+            if (compat && !receiver) {
+              const target =
+                names[method] ||
+                {
+                  Group: "Group",
+                  Image: "ImageCard",
+                  Space: "Paragraph",
+                  Select: "Set",
+                  Highlight: "Success",
+                  Popup: "Dialog",
+                  Tag: "Tag",
+                  SetToggleKey: "SetShortcut",
+                  SetUIScale: "SetScale",
+                  SetPanelBackground: "Background",
+                }[method] ||
+                method.replace(/^Add/, "");
+              if (
+                method === "Toggle" ||
+                method === "Dropdown" ||
+                method === "Slider" ||
+                method === "Input" ||
+                method === "Keybind" ||
+                method === "Colorpicker"
+              ) {
+                for (const f of args(n)[0]?.namedChildren || []) {
+                  const id = f.text.match(/^Flag\s*=\s*["']([^"']+)["']/)?.[1];
+                  if (id && flags.has(id))
+                    warn(
+                      f,
+                      "Duplicate flag " + id + " receives a numbered suffix.",
+                    );
+                  if (id) flags.add(id);
                 }
               }
-              if(regular.has(target)||names[method]||["Tab","Dialog","Notify","Column","Group","Set","Success","Tag","SetShortcut","SetScale","Background"].includes(target)){
-                mapping.push({from:method,to:target,row:token.startPosition.row})
-                count++
-              }else if(/^Add[A-Z]/.test(method))warn(token,"Check unrecognized "+method)
+              if (
+                regular.has(target) ||
+                names[method] ||
+                [
+                  "Tab",
+                  "Dialog",
+                  "Notify",
+                  "Column",
+                  "Group",
+                  "Set",
+                  "Success",
+                  "Tag",
+                  "SetShortcut",
+                  "SetScale",
+                  "Background",
+                ].includes(target)
+              ) {
+                mapping.push({
+                  from: method,
+                  to: target,
+                  row: token.startPosition.row,
+                });
+                count++;
+              } else if (
+                /^Add[A-Z]/.test(method) ||
+                (/(?:Tab|Window|Section|Group|Box|Library|WindUI|Fluent|^t$|^w$)\d*$/i.test(
+                  obj.text,
+                ) &&
+                  ![
+                    "OnUnload",
+                    "Unload",
+                    "Destroy",
+                    "SetWatermark",
+                    "SetWatermarkVisibility",
+                    "SelectTab",
+                    "SetTheme",
+                    "Open",
+                    "Close",
+                    "Set",
+                    "Refresh",
+                  ].includes(method))
+              )
+                warn(token, "Check unrecognized " + method);
             }
             if (receiver) {
               const { type, lib } = receiver;
               let target = method.replace(/^Create/, "");
               const original = target;
               target = aliases[target] || target;
-              if(type==="control" && method==="Set" && receiver.kind==="Dropdown" && lib==="Rayfield v1" && receiver.single && args(n)[0]?.type==="table_constructor"){
-                wrap(args(n)[0],"(",")[1]")
+              if (
+                type === "control" &&
+                method === "Set" &&
+                receiver.kind === "Dropdown" &&
+                lib === "Rayfield v1" &&
+                receiver.single &&
+                args(n)[0]?.type === "table_constructor"
+              ) {
+                wrap(args(n)[0], "(", ")[1]");
               } else if (type === "lib" && target === "Window") {
                 target = "CreateWindow";
                 result = { type: "win", lib };
@@ -278,7 +442,10 @@ export async function setup() {
                 result = {
                   type: target === "Section" ? "section" : "control",
                   lib,
-                  kind: target, single:target==="Dropdown" && /MultipleOptions\s*=\s*false/.test(n.text),
+                  kind: target,
+                  single:
+                    target === "Dropdown" &&
+                    /MultipleOptions\s*=\s*false/.test(n.text),
                 };
               else if (
                 target === "Notify" &&
@@ -347,7 +514,8 @@ export async function setup() {
                 options(n, target, lib, original);
                 count++;
               }
-            } else if (!compat &&
+            } else if (
+              !compat &&
               /^(CreateWindow|CreateTab|CreateToggle|CreateSlider|CreateButton)$/.test(
                 method,
               )
@@ -387,7 +555,8 @@ export async function setup() {
           const prefix = out.match(/^(?:[ \t]*--![^\n]*\n)*/)[0];
           out =
             prefix +
-            adapter.replaceAll("__polyOptions", fn) + (compat?"\n"+bridge.replaceAll("__poly",fn):"") +
+            adapter.replaceAll("__polyOptions", fn) +
+            (compat ? "\n" + bridge.replaceAll("__poly", fn) : "") +
             "\n" +
             out.slice(prefix.length);
         }

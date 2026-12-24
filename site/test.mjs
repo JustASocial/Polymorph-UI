@@ -97,6 +97,38 @@ t:UnknownWidget({})`)
     ).count,
     4,
   );
+  for (const [family, url, tab] of [
+    [
+      "Fluent",
+      "https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua",
+      'w:AddTab({Title="Main"})',
+    ],
+    [
+      "Linoria",
+      "https://raw.githubusercontent.com/violin-suzutsuki/LinoriaLib/main/Library.lua",
+      'w:AddTab("Main"):AddLeftGroupbox("View")',
+    ],
+  ]) {
+    const result = await run(`local Library=loadstring(game:HttpGet("${url}"))()
+local w=Library:CreateWindow({Title="Camera"})
+local panel=${tab}
+local opt=panel:AddToggle("Test",{Default=false})
+opt:OnChanged(function() print(opt.Value) end)`);
+    assert.deepEqual(result.types, [family]);
+    assert.ok(
+      result.out.includes("opt:OnChanged(function() print(opt.Value) end)"),
+    );
+    assert.ok(!result.out.includes(url));
+    assert.ok(result.out.includes("Library.Options") || family === "Fluent");
+  }
+  const wind = await run(`local WindUI=require(script.WindUI)
+local w=WindUI:CreateWindow({Title="Test"})
+local t=w:Section({Title="Views"}):Tab({Title="Main"})
+t:Toggle({Flag="test"})
+t:Toggle({Flag="test"})
+t:UnknownWidget({})`);
+  assert.ok(wind.notes.some((s) => s.includes("Duplicate flag")));
+  assert.ok(wind.notes.some((s) => s.includes("UnknownWidget")));
   assert.ok((await run("local = ")).error);
   if (!process.env.PARSER_ONLY) {
     await page.evaluate(() => document.fonts.ready);
@@ -126,6 +158,9 @@ t:UnknownWidget({})`)
     await page.locator("dialog.sourceview").waitFor();
     await page.click('dialog.sourceview button:text-is("Close")');
     await page.click('a[href="#rebuilder"]');
+    await page.click(".history summary");
+    assert.equal(await page.locator(".history a:visible").count(), 5);
+    await page.click(".history summary");
     await page.click("#sample");
     await page.click("#convert");
     await page.waitForFunction(
