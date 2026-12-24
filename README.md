@@ -1,6 +1,18 @@
-# Polymorph UI
-
-A single Luau file for Roblox settings panels. Put tabs on the side, top or bottom, arrange controls in independent columns, and save the layout with your shortcuts and colors.
+<p align="center">
+  <a href="https://polymorph-ui.jpjgho.workers.dev/"><img src="site/wordmark.png" width="390" alt="Polymorph UI" /></a>
+</p>
+<h1 align="center"><a href="https://github.com/JustASocial/Polymorph-UI">Polymorph UI</a></h1>
+<p align="center"><b>A single Luau library for Roblox interfaces, themes and saved workspaces.</b></p>
+<p align="center">
+  <a href="Polymorph.luau"><img alt="Library" src="https://img.shields.io/badge/Library-183e35?style=for-the-badge" /></a>
+  <a href="Example.luau"><img alt="Example" src="https://img.shields.io/badge/Example-275b4e?style=for-the-badge" /></a>
+  <a href="https://polymorph-ui.jpjgho.workers.dev/#elements"><img alt="Elements" src="https://img.shields.io/badge/Elements-317160?style=for-the-badge" /></a>
+  <a href="skills/polymorph-ui/SKILL.md"><img alt="AI skill" src="https://img.shields.io/badge/AI_skill-3b534d?style=for-the-badge" /></a>
+</p>
+<p align="center">
+  <a href="https://github.com/JustASocial/Polymorph-UI/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/JustASocial/Polymorph-UI?style=flat-square&color=245048" /></a>
+  <img alt="Last update" src="https://img.shields.io/github/last-commit/JustASocial/Polymorph-UI?style=flat-square&color=245048" />
+</p>
 
 ![Polymorph UI in Roblox, showing the interface settings, accent picker and window controls](docs/published.png)
 

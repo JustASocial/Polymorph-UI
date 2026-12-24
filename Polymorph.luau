@@ -16027,8 +16027,32 @@ modules["Core.Window"] = function()
         u.bind(title, "Font", function(t)
             return if t.Font == Enum.Font.BuilderSans then Enum.Font.BuilderSansBold else t.Medium
         end)
+        if o.TitleLogo then
+            local badge = UI.create(
+                "ImageLabel",
+                rail,
+                { BackgroundTransparency = 1, Size = px(26, 26), ScaleType = Enum.ScaleType.Fit, Visible = false }
+            )
+            local function placeLogo()
+                local max = self.sideWidth - (if o.Tag then 108 else 58)
+                title.Size = px(math.max(40, max), 26)
+                badge.Position = px(math.min(max, title.TextBounds.X) + 24, 15)
+            end
+            m:Connect(title:GetPropertyChangedSignal("TextBounds"), placeLogo)
+            placeLogo()
+            m:Give(task.defer(function()
+                local ok, id = pcall(function()
+                    if type(o.TitleLogo) == "function" then return o.TitleLogo() end
+                    return o.TitleLogo
+                end)
+                if ok and id and not m.dead then
+                    badge.Image = if tonumber(id) then "rbxassetid://" .. tostring(id) else id
+                    badge.Visible = true
+                end
+            end))
+        end
         if o.Tag then
-            local x = math.min(self.sideWidth - 70, 24 + title.TextBounds.X)
+            local x = math.min(self.sideWidth - 70, 24 + title.TextBounds.X + (if o.TitleLogo then 31 else 0))
             u.label(u.box(rail, "Tonal", "Pill", px(57, 19), px(x, 22)), o.Tag, "Primary", 12, true)
         end
         self.nav = scroll(u, rail, d(1, -26, 1, -(if o.Telemetry then 210 else 121)), px(16, 102))

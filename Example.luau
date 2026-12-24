@@ -568,6 +568,18 @@ window = Polymorph:CreateWindow({
     Layout = "Side",
     Cursor = "System",
     Title = "Polymorph UI",
+    TitleLogo = function()
+        local asset = getcustomasset or getsynasset
+        if type(asset) ~= "function" or type(writefile) ~= "function" then return end
+        local file = "PolymorphUI-emblem-v1.png"
+        if not isfile or not isfile(file) then
+            local data =
+                game:HttpGet("https://raw.githubusercontent.com/JustASocial/Polymorph-UI/main/docs/emblem.png")
+            if data:sub(1, 4) ~= string.char(137) .. "PNG" then return end
+            writefile(file, data)
+        end
+        return asset(file)
+    end,
     Scale = 1.1,
     Size = UDim2.fromOffset(956, 584),
     SidebarWidth = 182,
